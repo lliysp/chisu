@@ -104,6 +104,7 @@
     let tocSuppressClickUntil = 0;
     let renameTargetId = '';
     let chapterRenameIndex = -1;
+    let chapterDeleteIndex = -1;
     let groupEditingId = '';
     let groupBookTargets = [];
     let renderRuleEditIndex = -1;

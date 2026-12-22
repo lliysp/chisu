@@ -113,6 +113,7 @@
         if (!$('searchSheet').hidden) { closeSearch(); return '1'; }
         if (state.searchNav) { hideSearchNav(); return '1'; }
         if (!$('chapterRenameSheet').hidden) { closeChapterRenameSheet(); return '1'; }
+        if (!$('chapterDeleteSheet').hidden) { closeChapterDeleteSheet(); return '1'; }
         if (!$('meStyleSheet').hidden) { closeMeStyleSheet(); return '1'; }
         if (!$('readerMenu').hidden) { closeReaderMenu(); return '1'; }
         if (!$('versionsSheet').hidden) { closeVersions(); return '1'; }
@@ -149,6 +150,7 @@
         getResolvedAnnotations, visibleEditableBlocks, refreshSelectionToolbar,
         openRenameSheet, saveRenameSheet, closeRenameSheet, installBookCover, clearBookCover, syncShelfCovers,
         openChapterRenameSheet, saveChapterRenameSheet, closeChapterRenameSheet,
+        openChapterDeleteSheet, confirmDeleteChapter, closeChapterDeleteSheet,
         openGroupSheet, openGroupSheetFor, closeGroupSheet, assignSelectedToGroup, saveGroupNameAction, deleteGroup,
         openRenderRulesSheet, closeRenderRulesSheet, importRenderRulesFile, clearCustomRenderRules, getCustomRenderRules,
         openRenderRuleEditor, closeRenderRuleEditor, saveRenderRuleEditor, deleteRenderRule,
@@ -160,7 +162,7 @@
         openMeStyleSheet, closeMeStyleSheet, saveMeStyleSheet, resetMeStyleSheet,
         installCustomFont, installCustomBackground, removeCustomFont, removeCustomBackground, syncGestureControls,
         buildBackupObject, summarizeBackupObject, backupSummaryText, restoreBackupPayload, exportAllBackup, openBackupSheet, closeBackupSheet,
-        getStorageUsage, importFilesWithProgress, importResultSummaryText, importSingleBookExport, exportSingleBook,
+        getStorageUsage, importFilesWithProgress, importResultSummaryText, importSingleBookExport, exportSingleBook, buildBookTxtSnapshot, exportSingleBookText,
         buildNotesMarkdown, exportCurrentBookNotes, saveTextFile, isNativeSaveAvailable,
         preserveReadingDataOnReimport, keptReadingSummary, applyVersionSelectionToChapters, handleVolumeKey, syncNativeReadingFlags,
         saveBook, bookGet, metaGet, assetPut, assetGet, assetDelete,

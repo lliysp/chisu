@@ -152,7 +152,7 @@
     /** Android 原生壳拦截音量键后调用（通过 window.__readerVolumeKey）；返回 true 表示已处理。 */
     function handleVolumeKey(dir) {
         if (!state.book || state.settings.volumeKeys !== true || $('readerView').hidden) return false;
-        if (!$('settingsSheet').hidden || !$('tocDrawer').hidden || !$('versionsSheet').hidden || !$('annotationSheet').hidden || !$('editSheet').hidden || !$('editPageSheet').hidden || !$('searchSheet').hidden || !$('readerMenu').hidden || !$('chapterRenameSheet').hidden || !$('markStyleSheet').hidden) return false;
+        if (!$('settingsSheet').hidden || !$('tocDrawer').hidden || !$('versionsSheet').hidden || !$('annotationSheet').hidden || !$('editSheet').hidden || !$('editPageSheet').hidden || !$('searchSheet').hidden || !$('readerMenu').hidden || !$('chapterRenameSheet').hidden || !$('chapterDeleteSheet').hidden || !$('markStyleSheet').hidden) return false;
         if (hasLiveSelection()) return false;
         if (dir === 'down') return performTapAction('nextPage');
         if (dir === 'up') return performTapAction('prevPage');

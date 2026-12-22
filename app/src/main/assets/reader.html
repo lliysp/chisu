@@ -1,4 +1,4 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="zh-CN" data-theme="paper" data-font="serif">
 <head>
 <meta charset="utf-8">
@@ -82,8 +82,11 @@
     <div id="readerMenu" class="reader-menu" role="menu" aria-label="阅读菜单" hidden>
       <button id="menuBookmarkBtn" class="reader-menu-item" type="button" role="menuitem">添加书签</button>
       <button id="menuRenameChapterBtn" class="reader-menu-item" type="button" role="menuitem">重命名本章</button>
+      <button id="menuDeleteChapterBtn" class="reader-menu-item is-danger" type="button" role="menuitem">删除本章</button>
       <button id="menuEditPageBtn" class="reader-menu-item" type="button" role="menuitem">编辑本页</button>
       <button id="menuSearchBtn" class="reader-menu-item" type="button" role="menuitem">全文搜索</button>
+      <button id="menuExportBookBtn" class="reader-menu-item" type="button" role="menuitem">导出本书（.srbook）</button>
+      <button id="menuExportTxtBtn" class="reader-menu-item" type="button" role="menuitem">导出本书（.txt）</button>
     </div>
 
     <main id="readerScroll" class="reader-scroll">
@@ -292,7 +295,7 @@
       <div class="inline-tools">
         <button id="meStyleOpenBtn" class="plain-btn" type="button">自定义样式…</button>
       </div>
-      <div class="setting-hint">单独调整「我」的消息：强调色（名字 / 圆点）、左边线（颜色 / 粗细 / 线型）、底色与不透明度、文字颜色。不设置时仍跟随字体颜色与引号对白颜色。</div>
+    <div class="setting-hint">单独调整「用户」的消息：强调色（名字 / 圆点）、左边线（颜色 / 粗细 / 线型）、底色与不透明度、文字颜色。不设置时仍跟随字体颜色与引号对白颜色。</div>
     </div>
 
     <div class="setting-group">
@@ -392,7 +395,7 @@
       <h3>用户消息样式</h3>
       <button id="meStyleClose" class="icon-btn" type="button" aria-label="关闭用户消息样式">×</button>
     </div>
-    <div class="setting-hint">只改用户消息（「我」的消息），不改角色正文和引号里的对白。不勾选/不改时沿用原来的颜色联动：强调色跟随引号颜色 → 字体颜色 → 主题；底色取强调色的 7% 淡染；文字跟随字体颜色。</div>
+    <div class="setting-hint">只改用户消息（「用户」的消息），不改角色正文和引号里的对白。不勾选/不改时沿用原来的颜色联动：强调色跟随引号颜色 → 字体颜色 → 主题；底色取强调色的 7% 淡染；文字跟随字体颜色。</div>
     <div class="setting-group">
       <div class="setting-label"><span>强调色</span><span class="setting-tip">名字 / 圆点</span></div>
       <div class="color-row">
@@ -712,6 +715,21 @@
     </div>
   </section>
 
+  <div id="chapterDeleteMask" class="mask" hidden></div>
+  <section id="chapterDeleteSheet" class="sheet chapter-delete-sheet" hidden aria-label="删除本章">
+    <div class="sheet-grab" aria-hidden="true"></div>
+    <div class="sheet-head">
+      <h3>删除本章？</h3>
+      <button id="chapterDeleteClose" class="icon-btn" type="button" aria-label="关闭删除本章">×</button>
+    </div>
+    <div id="chapterDeleteHint" class="setting-hint"></div>
+    <div class="sheet-actions">
+      <span class="sheet-actions-spacer"></span>
+      <button id="chapterDeleteCancel" class="plain-btn" type="button">取消</button>
+      <button id="chapterDeleteConfirm" class="plain-btn is-danger" type="button">删除本章</button>
+    </div>
+  </section>
+
   <div id="backupMask" class="mask" hidden></div>
   <section id="backupSheet" class="sheet backup-sheet" hidden aria-label="备份与恢复">
     <div class="sheet-grab" aria-hidden="true"></div>
@@ -767,8 +785,8 @@
   <div id="toast" class="toast" hidden></div>
 </div>
 
-<script src="seed.js?v=42"></script>
-<script src="st-import.js?v=42"></script>
-<script src="reader.js?v=42"></script>
+<script src="seed.js?v=44"></script>
+<script src="st-import.js?v=44"></script>
+<script src="reader.js?v=44"></script>
 </body>
 </html>

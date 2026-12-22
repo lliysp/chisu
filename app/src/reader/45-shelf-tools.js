@@ -29,6 +29,114 @@
         const ok = await commitBookChange(newBook, { successMessage: '已重命名本章' });
         if (ok) closeChapterRenameSheet();
     }
+    /** 章节在重新导入时的稳定指纹：优先用该章来自哪些消息的 mid，避免按章索引误删。 */
+    function chapterSignature(ch) {
+        const mids = Array.from(new Set((ch && Array.isArray(ch.blocks) ? ch.blocks : []).map(b => b && b.mid).filter(Boolean))).sort();
+        if (mids.length) return mids.join('|');
+        return 'h' + hashStr(JSON.stringify((ch && ch.blocks) || [])).toString(36);
+    }
+    /** 删除整章：至少保留一章；清理该章的划线、备注、书签和原文缓存，后面的章节索引整体前移。 */
+    function openChapterDeleteSheet(index = state.chapter) {
+        if (typeof index !== 'number' || !Number.isFinite(index)) index = state.chapter;
+        index = Math.floor(index);
+        const book = state.book;
+        if (!book || !Array.isArray(book.chapters) || !book.chapters[index]) return false;
+        if (book.chapters.length <= 1) {
+            toast('至少保留一章，不能删除最后一章', 2400);
+            return false;
+        }
+        closeReaderMenu();
+        chapterDeleteIndex = index;
+        const title = getChapterTitle(book.chapters[index], index);
+        $('chapterDeleteHint').textContent = `将删除「${title}」，连同这一章的划线、备注和书签。删除后无法撤销。`;
+        $('chapterDeleteMask').hidden = false;
+        $('chapterDeleteSheet').hidden = false;
+        return true;
+    }
+    function closeChapterDeleteSheet() {
+        $('chapterDeleteMask').hidden = true;
+        $('chapterDeleteSheet').hidden = true;
+        chapterDeleteIndex = -1;
+    }
+    async function confirmDeleteChapter() {
+        const oldBook = state.book;
+        const idx = chapterDeleteIndex;
+        if (!oldBook || !Array.isArray(oldBook.chapters) || !oldBook.chapters[idx]) { closeChapterDeleteSheet(); return false; }
+        if (oldBook.chapters.length <= 1) { toast('至少保留一章，不能删除最后一章', 2400); closeChapterDeleteSheet(); return false; }
+        if (state.animating) { toast('正在翻页，请稍后再试', 1600); return false; }
+        const oldChapter = state.chapter;
+        const lastAfterDelete = oldBook.chapters.length - 2;
+        const target = oldChapter > idx ? oldChapter - 1 : oldChapter === idx ? Math.min(idx, lastAfterDelete) : oldChapter;
+        const removedChapter = oldBook.chapters[idx];
+        const removedTitle = getChapterTitle(removedChapter, idx);
+        const removedMids = new Set();
+        const removedBids = new Set();
+        for (const b of (removedChapter.blocks || [])) {
+            if (!b) continue;
+            if (b.mid) removedMids.add(b.mid);
+            if (b.bid) removedBids.add(b.bid);
+        }
+        for (const mid of removedMids) {
+            const entry = oldBook.versions && oldBook.versions[mid];
+            if (!entry || !Array.isArray(entry.versions)) continue;
+            for (const version of entry.versions) for (const b of (version && version.blocks) || []) if (b && b.bid) removedBids.add(b.bid);
+        }
+        const chapters = oldBook.chapters.filter((_, i) => i !== idx);
+        const remainingMids = new Set();
+        for (const ch of chapters) for (const b of (ch.blocks || [])) if (b && b.mid) remainingMids.add(b.mid);
+        const newBook = { ...oldBook, chapters };
+        renumberAutoTitles(newBook.chapters);
+        newBook.deletedChapterKeys = Array.from(new Set([
+            ...(Array.isArray(oldBook.deletedChapterKeys) ? oldBook.deletedChapterKeys : []),
+            chapterSignature(removedChapter),
+        ]));
+        if (oldBook.messageSources && typeof oldBook.messageSources === 'object') {
+            const sources = {};
+            for (const [mid, source] of Object.entries(oldBook.messageSources)) if (remainingMids.has(mid)) sources[mid] = source;
+            if (Object.keys(sources).length) newBook.messageSources = sources; else delete newBook.messageSources;
+        }
+        if (oldBook.versions && typeof oldBook.versions === 'object') {
+            const versions = {};
+            for (const [mid, entry] of Object.entries(oldBook.versions)) if (remainingMids.has(mid)) versions[mid] = entry;
+            if (Object.keys(versions).length) newBook.versions = versions; else delete newBook.versions;
+        }
+        if (Array.isArray(oldBook.annotations)) {
+            const annotations = oldBook.annotations.filter(a => a && !removedBids.has(a.bid));
+            if (annotations.length) newBook.annotations = annotations; else delete newBook.annotations;
+        }
+        if (oldBook.blockEdits && typeof oldBook.blockEdits === 'object') {
+            const edits = {};
+            for (const [bid, edit] of Object.entries(oldBook.blockEdits)) if (!removedBids.has(bid)) edits[bid] = edit;
+            if (Object.keys(edits).length) newBook.blockEdits = edits; else delete newBook.blockEdits;
+        }
+        if (Array.isArray(oldBook.deletedBlockBids)) {
+            const deleted = oldBook.deletedBlockBids.filter(bid => !removedBids.has(bid));
+            if (deleted.length) newBook.deletedBlockBids = deleted; else delete newBook.deletedBlockBids;
+        }
+        if (Array.isArray(oldBook.hiddenUserMids)) {
+            const hidden = oldBook.hiddenUserMids.filter(mid => remainingMids.has(mid));
+            if (hidden.length) newBook.hiddenUserMids = hidden; else delete newBook.hiddenUserMids;
+        }
+        const nextBookmarks = state.bookmarks
+            .filter(b => b.chapter !== idx)
+            .map(b => b.chapter > idx ? { ...b, chapter: b.chapter - 1 } : b);
+        const ok = await commitBookChange(newBook, { render: false });
+        if (!ok) return false;
+        state.chapter = target;
+        state.page = 0;
+        state.bookmarks = nextBookmarks;
+        state.mergeMode = false;
+        state.mergeSelected.clear();
+        if (state.searchNav) hideSearchNav();
+        saveBookmarks();
+        renderChapter(target, { restoreRatio: 0, animateDir: '' });
+        saveProgressNow();
+        if (!$('tocDrawer').hidden) renderToc();
+        updateBookmarkUI();
+        closeChapterDeleteSheet();
+        toast(`已删除「${removedTitle}」`, 2400);
+        return true;
+    }
     function openRenameSheet(id) {
         const meta = state.shelf.find(m => m.id === id);
         if (!meta) return;
@@ -700,6 +808,7 @@
                 if (action === 'rename') { closeShelfMenus(); openRenameSheet(id); return; }
                 if (action === 'group') { closeShelfMenus(); openGroupSheetFor([id]); return; }
                 if (action === 'export') { closeShelfMenus(); await exportSingleBook(id); return; }
+                if (action === 'export-txt') { closeShelfMenus(); await exportSingleBookText(id); return; }
                 if (action !== 'delete') return;
                 if (actionBtn.dataset.confirm === '1') {
                     const meta = state.shelf.find(m => m.id === id);

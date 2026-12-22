@@ -154,6 +154,16 @@
         }
         return title || `第 ${idx + 1} 章`;
     }
+    /** 章节显示编号：序章是 Chapter.0，之后按非序章的先后从 1 开始编号。 */
+    function getChapterDisplayNo(ch, idx) {
+        if (getChapterTitle(ch, idx).trim() === '序章') return 0;
+        let n = 0;
+        const chapters = state.book && Array.isArray(state.book.chapters) ? state.book.chapters : [];
+        for (let i = 0; i <= idx && i < chapters.length; i++) {
+            if (getChapterTitle(chapters[i], i).trim() !== '序章') n++;
+        }
+        return n;
+    }
     function chapterHasMultipleVersions(ch) {
         const versions = state.book && state.book.versions;
         if (!ch || !versions) return false;

@@ -114,6 +114,9 @@
         const deletedBlockBids = Array.isArray(raw.deletedBlockBids)
             ? Array.from(new Set(raw.deletedBlockBids.filter(x => typeof x === 'string' && /^[A-Za-z0-9_-]{1,96}$/.test(x)))).slice(0, 20000)
             : [];
+        const deletedChapterKeys = Array.isArray(raw.deletedChapterKeys)
+            ? Array.from(new Set(raw.deletedChapterKeys.filter(x => typeof x === 'string' && x.length > 0 && x.length <= 5000))).slice(0, 2000)
+            : [];
         const blockEdits = {};
         if (raw.blockEdits && typeof raw.blockEdits === 'object' && !Array.isArray(raw.blockEdits)) {
             let count = 0;
@@ -166,6 +169,7 @@
             ...(titleCustom ? { titleCustom: true } : {}),
             ...(messageSources ? { messageSources } : {}),
             ...(renderRuleStamp ? { renderRuleStamp } : {}),
+            ...(deletedChapterKeys.length ? { deletedChapterKeys } : {}),
         };
     }
     function migrateLegacyMessageIds(book) {
@@ -266,6 +270,53 @@
     function preserveReadingDataOnReimport(oldBook, newBook, oldMeta) {
         const kept = { annotations: 0, blockEdits: 0, hiddenUserMids: 0, versions: 0, group: false, title: false, blockDeletes: 0 };
         if (!oldBook || typeof oldBook !== 'object' || !newBook) return kept;
+        // 手动删掉的章，在重新导入同一本时也不能复活（按该章来源消息的 mid 指纹匹配）。
+        const deletedChapterKeys = new Set((Array.isArray(oldBook.deletedChapterKeys) ? oldBook.deletedChapterKeys : []).filter(k => typeof k === 'string'));
+        if (deletedChapterKeys.size && Array.isArray(newBook.chapters)) {
+            const removedChapters = newBook.chapters.filter(ch => deletedChapterKeys.has(chapterSignature(ch)));
+            if (removedChapters.length && removedChapters.length < newBook.chapters.length) {
+                const removedMids = new Set();
+                const removedBids = new Set();
+                for (const ch of removedChapters) {
+                    for (const b of (ch.blocks || [])) {
+                        if (!b) continue;
+                        if (b.mid) removedMids.add(b.mid);
+                        if (b.bid) removedBids.add(b.bid);
+                    }
+                }
+                for (const mid of removedMids) {
+                    const entry = newBook.versions && newBook.versions[mid];
+                    for (const version of (entry && entry.versions) || []) for (const b of (version && version.blocks) || []) if (b && b.bid) removedBids.add(b.bid);
+                }
+                newBook.chapters = newBook.chapters.filter(ch => !removedChapters.includes(ch));
+                renumberAutoTitles(newBook.chapters);
+                if (newBook.messageSources && typeof newBook.messageSources === 'object') {
+                    for (const mid of removedMids) delete newBook.messageSources[mid];
+                    if (!Object.keys(newBook.messageSources).length) delete newBook.messageSources;
+                }
+                if (newBook.versions && typeof newBook.versions === 'object') {
+                    for (const mid of removedMids) delete newBook.versions[mid];
+                    if (!Object.keys(newBook.versions).length) delete newBook.versions;
+                }
+                if (Array.isArray(newBook.annotations)) {
+                    newBook.annotations = newBook.annotations.filter(a => a && !removedBids.has(a.bid));
+                    if (!newBook.annotations.length) delete newBook.annotations;
+                }
+                if (newBook.blockEdits && typeof newBook.blockEdits === 'object') {
+                    for (const bid of removedBids) delete newBook.blockEdits[bid];
+                    if (!Object.keys(newBook.blockEdits).length) delete newBook.blockEdits;
+                }
+                if (Array.isArray(newBook.deletedBlockBids)) {
+                    newBook.deletedBlockBids = newBook.deletedBlockBids.filter(bid => !removedBids.has(bid));
+                    if (!newBook.deletedBlockBids.length) delete newBook.deletedBlockBids;
+                }
+                if (Array.isArray(newBook.hiddenUserMids)) {
+                    newBook.hiddenUserMids = newBook.hiddenUserMids.filter(mid => !removedMids.has(mid));
+                    if (!newBook.hiddenUserMids.length) delete newBook.hiddenUserMids;
+                }
+            }
+            newBook.deletedChapterKeys = Array.from(deletedChapterKeys);
+        }
         const newMids = new Set();
         for (const ch of newBook.chapters || []) for (const b of ch.blocks || []) if (b && b.mid) newMids.add(b.mid);
         for (const mid of Object.keys(newBook.versions || {})) newMids.add(mid);

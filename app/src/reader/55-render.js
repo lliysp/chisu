@@ -394,6 +394,7 @@
         const h2 = document.createElement('h2');
         h2.className = 'chapter-title';
         h2.textContent = chapterTitle;
+        h2.dataset.chapterNo = String(getChapterDisplayNo(ch, idx));
         frag.appendChild(h2);
 
         const seenUserMids = new Set();

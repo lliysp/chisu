@@ -452,6 +452,7 @@
             menuItem('cover', coverUrl ? '更换封面' : '上传封面');
             if (coverUrl) menuItem('cover-clear', '恢复默认封面');
             menuItem('export', '导出这本书');
+            menuItem('export-txt', '导出 TXT');
             menuItem('delete', '删除');
             info.append(titleRow, prog, menu);
             const check = document.createElement('span');

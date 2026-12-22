@@ -442,6 +442,83 @@
             return false;
         }
     }
+    /**
+     * v1.3.4：单本 TXT 快照。按当前显示状态摊平为纯文本：
+     * 只用当前选中的版本（book.chapters 已是当前版本）、当前生效的渲染结果和正文修改；
+     * 跳过已软删除块、被隐藏的用户消息（以及全局关闭显示时的用户消息）；不输出版本列表、
+     * 隐藏状态、划线/备注、书签、进度、设置；不修改书。
+     */
+    function buildBookTxtSnapshot(book) {
+        if (!book || !Array.isArray(book.chapters)) return '';
+        const settings = state.settings || {};
+        const hiddenMids = new Set(Array.isArray(book.hiddenUserMids) ? book.hiddenUserMids : []);
+        const chapterTexts = [];
+        for (let ci = 0; ci < book.chapters.length; ci++) {
+            const ch = book.chapters[ci];
+            if (!ch) continue;
+            const chapterTitle = getChapterTitle(ch, ci);
+            const rawChapterTitle = String(ch.title || '').trim();
+            const firstHeading = chapterHeadingTitle(ch);
+            const autoChapterTitle = !rawChapterTitle || rawChapterTitle === '未命名' || rawChapterTitle === '序章' || /^第\s*\d+\s*章$/.test(rawChapterTitle) || (firstHeading && rawChapterTitle === firstHeading);
+            let suppressedAutoHeading = false;
+            const out = [chapterTitle];
+            const userMids = new Set();
+            for (const b of ch.blocks || []) {
+                if (!b || isBlockDeleted(b, book)) continue;
+                if (b.user === true || b.t === 'u' || (book.versions && book.versions[b.mid] && book.versions[b.mid].user === true)) userMids.add(b.mid);
+            }
+            for (const b of ch.blocks || []) {
+                if (!b || isBlockDeleted(b, book)) continue;
+                const isUserBlock = Boolean(b.mid && userMids.has(b.mid));
+                if (isUserBlock && settings.showUserMessages === false) continue;
+                if (isUserBlock && b.mid && hiddenMids.has(b.mid)) continue;
+                if (b.t === 'hr') {
+                    if (settings.showDividers === true) out.push('---');
+                    continue;
+                }
+                let text = b.x == null ? '' : String(b.x);
+                const edit = b.bid && book.blockEdits && book.blockEdits[b.bid];
+                if (edit && typeof edit.x === 'string') text = edit.x;
+                text = text.replace(/\r\n?/g, '\n').replace(/^\n+|\n+$/g, '');
+                if (!text.trim()) continue;
+                if (b.t === 'h') {
+                    if (!suppressedAutoHeading && autoChapterTitle && text.replace(/\s+/g, ' ').trim().slice(0, 80) === chapterTitle) {
+                        suppressedAutoHeading = true;
+                        continue;
+                    }
+                }
+                out.push(text);
+            }
+            chapterTexts.push(out.join('\n\n'));
+        }
+        const head = [`《${String(book.title || '未命名').trim() || '未命名'}》`];
+        const author = String(book.author || '').trim();
+        if (author && author !== '佚名') head.push('作者：' + author);
+        return [head.join('\n'), ...chapterTexts].join('\n\n\n').replace(/\n{4,}/g, '\n\n\n').trimEnd() + '\n';
+    }
+    async function exportSingleBookText(bookId) {
+        let source = state.book && state.book.id === bookId ? state.book : null;
+        if (!source) {
+            try { source = await bookGet(bookId); } catch (e) { source = null; }
+        }
+        if (!source) { toast('没有找到这本书', 2000); return false; }
+        let book = source;
+        try {
+            book = JSON.parse(JSON.stringify(source));
+            applyRenderRulesToBook(book);
+        } catch (e) { book = source; }
+        const text = buildBookTxtSnapshot(book);
+        if (!text.trim()) { toast('这本书没有可导出的正文', 2200); return false; }
+        try {
+            await saveTextFile(`${safeFileName(book.title || '尺素')}.txt`, 'text/plain', text);
+            toast('已导出纯文本（.txt）', 2400);
+            return true;
+        } catch (err) {
+            const msg = String((err && err.message) || '请重试');
+            if (!msg.includes('取消')) toast('导出 TXT 失败：' + msg, 3200);
+            return false;
+        }
+    }
     async function importSingleBookExport(obj) {
         const raw = obj && obj.book;
         if (!raw || typeof raw !== 'object') throw new Error('单书文件缺少书籍内容');

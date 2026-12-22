@@ -6,12 +6,9 @@
             try { await saveBook(book, { keepAddedAt: true }); } catch (e) { console.warn('旧书用户消息编号保存失败', e); }
         }
         // v1.2.6：每次打开书都按当前启用的自定义渲染规则重建（规则没变时签名相同直接跳过）。
-        // 关掉规则 → 重建回原文 base 块；旧版没有原文快照的书无从恢复，提示重新导入一次。
+        // 关掉规则 → 重建回原文 base 块；没有原文快照的书保持原样，不再弹提示。
         try {
             if (applyRenderRulesToBook(book)) await saveBook(book, { keepAddedAt: true });
-            else if (!book.messageSources && getEnabledCustomRenderRules().length) {
-                toast('这本是旧版导入的书，需重新导入一次原始 JSONL 后才能随规则开关即时渲染', 3600);
-            }
         } catch (e) { console.warn('自定义渲染规则动态应用失败', e); }
         state.session += 1;
         state.animating = false;
@@ -135,7 +132,7 @@
             }
             const idx = document.createElement('span');
             idx.className = 'idx';
-            idx.textContent = String(i + 1).padStart(2, '0');
+            idx.textContent = String(getChapterDisplayNo(ch, i)).padStart(2, '0');
             const tt = document.createElement('span');
             tt.className = 'tt';
         tt.textContent = getChapterTitle(ch, i);
@@ -430,8 +427,19 @@
         });
         $('menuBookmarkBtn').addEventListener('click', () => { closeReaderMenu(); toggleBookmarkAtCurrent(); });
         $('menuRenameChapterBtn').addEventListener('click', openChapterRenameSheet);
+        $('menuDeleteChapterBtn').addEventListener('click', () => openChapterDeleteSheet());
         $('menuEditPageBtn').addEventListener('click', () => { closeReaderMenu(); openEditPageSheet(); });
         $('menuSearchBtn').addEventListener('click', () => { closeReaderMenu(); openSearch(); });
+        $('menuExportBookBtn').addEventListener('click', async () => {
+            closeReaderMenu();
+            saveProgressNow();
+            await exportSingleBook(state.book.id);
+        });
+        $('menuExportTxtBtn').addEventListener('click', async () => {
+            closeReaderMenu();
+            saveProgressNow();
+            await exportSingleBookText(state.book.id);
+        });
 
         $('annotBookmarkBtn').addEventListener('click', () => { void underlineSelection(); });
         $('annotNoteBtn').addEventListener('click', noteSelection);
@@ -446,6 +454,10 @@
         $('chapterRenameInput').addEventListener('keydown', e => {
             if (e.key === 'Enter') { e.preventDefault(); void saveChapterRenameSheet(); }
         });
+        $('chapterDeleteClose').addEventListener('click', closeChapterDeleteSheet);
+        $('chapterDeleteMask').addEventListener('click', closeChapterDeleteSheet);
+        $('chapterDeleteCancel').addEventListener('click', closeChapterDeleteSheet);
+        $('chapterDeleteConfirm').addEventListener('click', () => { void confirmDeleteChapter(); });
 
         $('annotationClose').addEventListener('click', closeAnnotationSheet);
         $('annotationMask').addEventListener('click', closeAnnotationSheet);

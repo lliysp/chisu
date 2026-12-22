@@ -107,6 +107,7 @@
     let tocSuppressClickUntil = 0;
     let renameTargetId = '';
     let chapterRenameIndex = -1;
+    let chapterDeleteIndex = -1;
     let groupEditingId = '';
     let groupBookTargets = [];
     let renderRuleEditIndex = -1;
@@ -1693,6 +1694,7 @@
             menuItem('cover', coverUrl ? '更换封面' : '上传封面');
             if (coverUrl) menuItem('cover-clear', '恢复默认封面');
             menuItem('export', '导出这本书');
+            menuItem('export-txt', '导出 TXT');
             menuItem('delete', '删除');
             info.append(titleRow, prog, menu);
             const check = document.createElement('span');
@@ -1750,6 +1752,114 @@
         };
         const ok = await commitBookChange(newBook, { successMessage: '已重命名本章' });
         if (ok) closeChapterRenameSheet();
+    }
+    /** 章节在重新导入时的稳定指纹：优先用该章来自哪些消息的 mid，避免按章索引误删。 */
+    function chapterSignature(ch) {
+        const mids = Array.from(new Set((ch && Array.isArray(ch.blocks) ? ch.blocks : []).map(b => b && b.mid).filter(Boolean))).sort();
+        if (mids.length) return mids.join('|');
+        return 'h' + hashStr(JSON.stringify((ch && ch.blocks) || [])).toString(36);
+    }
+    /** 删除整章：至少保留一章；清理该章的划线、备注、书签和原文缓存，后面的章节索引整体前移。 */
+    function openChapterDeleteSheet(index = state.chapter) {
+        if (typeof index !== 'number' || !Number.isFinite(index)) index = state.chapter;
+        index = Math.floor(index);
+        const book = state.book;
+        if (!book || !Array.isArray(book.chapters) || !book.chapters[index]) return false;
+        if (book.chapters.length <= 1) {
+            toast('至少保留一章，不能删除最后一章', 2400);
+            return false;
+        }
+        closeReaderMenu();
+        chapterDeleteIndex = index;
+        const title = getChapterTitle(book.chapters[index], index);
+        $('chapterDeleteHint').textContent = `将删除「${title}」，连同这一章的划线、备注和书签。删除后无法撤销。`;
+        $('chapterDeleteMask').hidden = false;
+        $('chapterDeleteSheet').hidden = false;
+        return true;
+    }
+    function closeChapterDeleteSheet() {
+        $('chapterDeleteMask').hidden = true;
+        $('chapterDeleteSheet').hidden = true;
+        chapterDeleteIndex = -1;
+    }
+    async function confirmDeleteChapter() {
+        const oldBook = state.book;
+        const idx = chapterDeleteIndex;
+        if (!oldBook || !Array.isArray(oldBook.chapters) || !oldBook.chapters[idx]) { closeChapterDeleteSheet(); return false; }
+        if (oldBook.chapters.length <= 1) { toast('至少保留一章，不能删除最后一章', 2400); closeChapterDeleteSheet(); return false; }
+        if (state.animating) { toast('正在翻页，请稍后再试', 1600); return false; }
+        const oldChapter = state.chapter;
+        const lastAfterDelete = oldBook.chapters.length - 2;
+        const target = oldChapter > idx ? oldChapter - 1 : oldChapter === idx ? Math.min(idx, lastAfterDelete) : oldChapter;
+        const removedChapter = oldBook.chapters[idx];
+        const removedTitle = getChapterTitle(removedChapter, idx);
+        const removedMids = new Set();
+        const removedBids = new Set();
+        for (const b of (removedChapter.blocks || [])) {
+            if (!b) continue;
+            if (b.mid) removedMids.add(b.mid);
+            if (b.bid) removedBids.add(b.bid);
+        }
+        for (const mid of removedMids) {
+            const entry = oldBook.versions && oldBook.versions[mid];
+            if (!entry || !Array.isArray(entry.versions)) continue;
+            for (const version of entry.versions) for (const b of (version && version.blocks) || []) if (b && b.bid) removedBids.add(b.bid);
+        }
+        const chapters = oldBook.chapters.filter((_, i) => i !== idx);
+        const remainingMids = new Set();
+        for (const ch of chapters) for (const b of (ch.blocks || [])) if (b && b.mid) remainingMids.add(b.mid);
+        const newBook = { ...oldBook, chapters };
+        renumberAutoTitles(newBook.chapters);
+        newBook.deletedChapterKeys = Array.from(new Set([
+            ...(Array.isArray(oldBook.deletedChapterKeys) ? oldBook.deletedChapterKeys : []),
+            chapterSignature(removedChapter),
+        ]));
+        if (oldBook.messageSources && typeof oldBook.messageSources === 'object') {
+            const sources = {};
+            for (const [mid, source] of Object.entries(oldBook.messageSources)) if (remainingMids.has(mid)) sources[mid] = source;
+            if (Object.keys(sources).length) newBook.messageSources = sources; else delete newBook.messageSources;
+        }
+        if (oldBook.versions && typeof oldBook.versions === 'object') {
+            const versions = {};
+            for (const [mid, entry] of Object.entries(oldBook.versions)) if (remainingMids.has(mid)) versions[mid] = entry;
+            if (Object.keys(versions).length) newBook.versions = versions; else delete newBook.versions;
+        }
+        if (Array.isArray(oldBook.annotations)) {
+            const annotations = oldBook.annotations.filter(a => a && !removedBids.has(a.bid));
+            if (annotations.length) newBook.annotations = annotations; else delete newBook.annotations;
+        }
+        if (oldBook.blockEdits && typeof oldBook.blockEdits === 'object') {
+            const edits = {};
+            for (const [bid, edit] of Object.entries(oldBook.blockEdits)) if (!removedBids.has(bid)) edits[bid] = edit;
+            if (Object.keys(edits).length) newBook.blockEdits = edits; else delete newBook.blockEdits;
+        }
+        if (Array.isArray(oldBook.deletedBlockBids)) {
+            const deleted = oldBook.deletedBlockBids.filter(bid => !removedBids.has(bid));
+            if (deleted.length) newBook.deletedBlockBids = deleted; else delete newBook.deletedBlockBids;
+        }
+        if (Array.isArray(oldBook.hiddenUserMids)) {
+            const hidden = oldBook.hiddenUserMids.filter(mid => remainingMids.has(mid));
+            if (hidden.length) newBook.hiddenUserMids = hidden; else delete newBook.hiddenUserMids;
+        }
+        const nextBookmarks = state.bookmarks
+            .filter(b => b.chapter !== idx)
+            .map(b => b.chapter > idx ? { ...b, chapter: b.chapter - 1 } : b);
+        const ok = await commitBookChange(newBook, { render: false });
+        if (!ok) return false;
+        state.chapter = target;
+        state.page = 0;
+        state.bookmarks = nextBookmarks;
+        state.mergeMode = false;
+        state.mergeSelected.clear();
+        if (state.searchNav) hideSearchNav();
+        saveBookmarks();
+        renderChapter(target, { restoreRatio: 0, animateDir: '' });
+        saveProgressNow();
+        if (!$('tocDrawer').hidden) renderToc();
+        updateBookmarkUI();
+        closeChapterDeleteSheet();
+        toast(`已删除「${removedTitle}」`, 2400);
+        return true;
     }
     function openRenameSheet(id) {
         const meta = state.shelf.find(m => m.id === id);
@@ -2422,6 +2532,7 @@
                 if (action === 'rename') { closeShelfMenus(); openRenameSheet(id); return; }
                 if (action === 'group') { closeShelfMenus(); openGroupSheetFor([id]); return; }
                 if (action === 'export') { closeShelfMenus(); await exportSingleBook(id); return; }
+                if (action === 'export-txt') { closeShelfMenus(); await exportSingleBookText(id); return; }
                 if (action !== 'delete') return;
                 if (actionBtn.dataset.confirm === '1') {
                     const meta = state.shelf.find(m => m.id === id);
@@ -3062,6 +3173,83 @@
             return false;
         }
     }
+    /**
+     * v1.3.4：单本 TXT 快照。按当前显示状态摊平为纯文本：
+     * 只用当前选中的版本（book.chapters 已是当前版本）、当前生效的渲染结果和正文修改；
+     * 跳过已软删除块、被隐藏的用户消息（以及全局关闭显示时的用户消息）；不输出版本列表、
+     * 隐藏状态、划线/备注、书签、进度、设置；不修改书。
+     */
+    function buildBookTxtSnapshot(book) {
+        if (!book || !Array.isArray(book.chapters)) return '';
+        const settings = state.settings || {};
+        const hiddenMids = new Set(Array.isArray(book.hiddenUserMids) ? book.hiddenUserMids : []);
+        const chapterTexts = [];
+        for (let ci = 0; ci < book.chapters.length; ci++) {
+            const ch = book.chapters[ci];
+            if (!ch) continue;
+            const chapterTitle = getChapterTitle(ch, ci);
+            const rawChapterTitle = String(ch.title || '').trim();
+            const firstHeading = chapterHeadingTitle(ch);
+            const autoChapterTitle = !rawChapterTitle || rawChapterTitle === '未命名' || rawChapterTitle === '序章' || /^第\s*\d+\s*章$/.test(rawChapterTitle) || (firstHeading && rawChapterTitle === firstHeading);
+            let suppressedAutoHeading = false;
+            const out = [chapterTitle];
+            const userMids = new Set();
+            for (const b of ch.blocks || []) {
+                if (!b || isBlockDeleted(b, book)) continue;
+                if (b.user === true || b.t === 'u' || (book.versions && book.versions[b.mid] && book.versions[b.mid].user === true)) userMids.add(b.mid);
+            }
+            for (const b of ch.blocks || []) {
+                if (!b || isBlockDeleted(b, book)) continue;
+                const isUserBlock = Boolean(b.mid && userMids.has(b.mid));
+                if (isUserBlock && settings.showUserMessages === false) continue;
+                if (isUserBlock && b.mid && hiddenMids.has(b.mid)) continue;
+                if (b.t === 'hr') {
+                    if (settings.showDividers === true) out.push('---');
+                    continue;
+                }
+                let text = b.x == null ? '' : String(b.x);
+                const edit = b.bid && book.blockEdits && book.blockEdits[b.bid];
+                if (edit && typeof edit.x === 'string') text = edit.x;
+                text = text.replace(/\r\n?/g, '\n').replace(/^\n+|\n+$/g, '');
+                if (!text.trim()) continue;
+                if (b.t === 'h') {
+                    if (!suppressedAutoHeading && autoChapterTitle && text.replace(/\s+/g, ' ').trim().slice(0, 80) === chapterTitle) {
+                        suppressedAutoHeading = true;
+                        continue;
+                    }
+                }
+                out.push(text);
+            }
+            chapterTexts.push(out.join('\n\n'));
+        }
+        const head = [`《${String(book.title || '未命名').trim() || '未命名'}》`];
+        const author = String(book.author || '').trim();
+        if (author && author !== '佚名') head.push('作者：' + author);
+        return [head.join('\n'), ...chapterTexts].join('\n\n\n').replace(/\n{4,}/g, '\n\n\n').trimEnd() + '\n';
+    }
+    async function exportSingleBookText(bookId) {
+        let source = state.book && state.book.id === bookId ? state.book : null;
+        if (!source) {
+            try { source = await bookGet(bookId); } catch (e) { source = null; }
+        }
+        if (!source) { toast('没有找到这本书', 2000); return false; }
+        let book = source;
+        try {
+            book = JSON.parse(JSON.stringify(source));
+            applyRenderRulesToBook(book);
+        } catch (e) { book = source; }
+        const text = buildBookTxtSnapshot(book);
+        if (!text.trim()) { toast('这本书没有可导出的正文', 2200); return false; }
+        try {
+            await saveTextFile(`${safeFileName(book.title || '尺素')}.txt`, 'text/plain', text);
+            toast('已导出纯文本（.txt）', 2400);
+            return true;
+        } catch (err) {
+            const msg = String((err && err.message) || '请重试');
+            if (!msg.includes('取消')) toast('导出 TXT 失败：' + msg, 3200);
+            return false;
+        }
+    }
     async function importSingleBookExport(obj) {
         const raw = obj && obj.book;
         if (!raw || typeof raw !== 'object') throw new Error('单书文件缺少书籍内容');
@@ -3357,6 +3545,9 @@
         const deletedBlockBids = Array.isArray(raw.deletedBlockBids)
             ? Array.from(new Set(raw.deletedBlockBids.filter(x => typeof x === 'string' && /^[A-Za-z0-9_-]{1,96}$/.test(x)))).slice(0, 20000)
             : [];
+        const deletedChapterKeys = Array.isArray(raw.deletedChapterKeys)
+            ? Array.from(new Set(raw.deletedChapterKeys.filter(x => typeof x === 'string' && x.length > 0 && x.length <= 5000))).slice(0, 2000)
+            : [];
         const blockEdits = {};
         if (raw.blockEdits && typeof raw.blockEdits === 'object' && !Array.isArray(raw.blockEdits)) {
             let count = 0;
@@ -3409,6 +3600,7 @@
             ...(titleCustom ? { titleCustom: true } : {}),
             ...(messageSources ? { messageSources } : {}),
             ...(renderRuleStamp ? { renderRuleStamp } : {}),
+            ...(deletedChapterKeys.length ? { deletedChapterKeys } : {}),
         };
     }
     function migrateLegacyMessageIds(book) {
@@ -3509,6 +3701,53 @@
     function preserveReadingDataOnReimport(oldBook, newBook, oldMeta) {
         const kept = { annotations: 0, blockEdits: 0, hiddenUserMids: 0, versions: 0, group: false, title: false, blockDeletes: 0 };
         if (!oldBook || typeof oldBook !== 'object' || !newBook) return kept;
+        // 手动删掉的章，在重新导入同一本时也不能复活（按该章来源消息的 mid 指纹匹配）。
+        const deletedChapterKeys = new Set((Array.isArray(oldBook.deletedChapterKeys) ? oldBook.deletedChapterKeys : []).filter(k => typeof k === 'string'));
+        if (deletedChapterKeys.size && Array.isArray(newBook.chapters)) {
+            const removedChapters = newBook.chapters.filter(ch => deletedChapterKeys.has(chapterSignature(ch)));
+            if (removedChapters.length && removedChapters.length < newBook.chapters.length) {
+                const removedMids = new Set();
+                const removedBids = new Set();
+                for (const ch of removedChapters) {
+                    for (const b of (ch.blocks || [])) {
+                        if (!b) continue;
+                        if (b.mid) removedMids.add(b.mid);
+                        if (b.bid) removedBids.add(b.bid);
+                    }
+                }
+                for (const mid of removedMids) {
+                    const entry = newBook.versions && newBook.versions[mid];
+                    for (const version of (entry && entry.versions) || []) for (const b of (version && version.blocks) || []) if (b && b.bid) removedBids.add(b.bid);
+                }
+                newBook.chapters = newBook.chapters.filter(ch => !removedChapters.includes(ch));
+                renumberAutoTitles(newBook.chapters);
+                if (newBook.messageSources && typeof newBook.messageSources === 'object') {
+                    for (const mid of removedMids) delete newBook.messageSources[mid];
+                    if (!Object.keys(newBook.messageSources).length) delete newBook.messageSources;
+                }
+                if (newBook.versions && typeof newBook.versions === 'object') {
+                    for (const mid of removedMids) delete newBook.versions[mid];
+                    if (!Object.keys(newBook.versions).length) delete newBook.versions;
+                }
+                if (Array.isArray(newBook.annotations)) {
+                    newBook.annotations = newBook.annotations.filter(a => a && !removedBids.has(a.bid));
+                    if (!newBook.annotations.length) delete newBook.annotations;
+                }
+                if (newBook.blockEdits && typeof newBook.blockEdits === 'object') {
+                    for (const bid of removedBids) delete newBook.blockEdits[bid];
+                    if (!Object.keys(newBook.blockEdits).length) delete newBook.blockEdits;
+                }
+                if (Array.isArray(newBook.deletedBlockBids)) {
+                    newBook.deletedBlockBids = newBook.deletedBlockBids.filter(bid => !removedBids.has(bid));
+                    if (!newBook.deletedBlockBids.length) delete newBook.deletedBlockBids;
+                }
+                if (Array.isArray(newBook.hiddenUserMids)) {
+                    newBook.hiddenUserMids = newBook.hiddenUserMids.filter(mid => !removedMids.has(mid));
+                    if (!newBook.hiddenUserMids.length) delete newBook.hiddenUserMids;
+                }
+            }
+            newBook.deletedChapterKeys = Array.from(deletedChapterKeys);
+        }
         const newMids = new Set();
         for (const ch of newBook.chapters || []) for (const b of ch.blocks || []) if (b && b.mid) newMids.add(b.mid);
         for (const mid of Object.keys(newBook.versions || {})) newMids.add(mid);
@@ -4088,6 +4327,7 @@
         const h2 = document.createElement('h2');
         h2.className = 'chapter-title';
         h2.textContent = chapterTitle;
+        h2.dataset.chapterNo = String(getChapterDisplayNo(ch, idx));
         frag.appendChild(h2);
 
         const seenUserMids = new Set();
@@ -4861,6 +5101,16 @@
             if (heading) return heading;
         }
         return title || `第 ${idx + 1} 章`;
+    }
+    /** 章节显示编号：序章是 Chapter.0，之后按非序章的先后从 1 开始编号。 */
+    function getChapterDisplayNo(ch, idx) {
+        if (getChapterTitle(ch, idx).trim() === '序章') return 0;
+        let n = 0;
+        const chapters = state.book && Array.isArray(state.book.chapters) ? state.book.chapters : [];
+        for (let i = 0; i <= idx && i < chapters.length; i++) {
+            if (getChapterTitle(chapters[i], i).trim() !== '序章') n++;
+        }
+        return n;
     }
     function chapterHasMultipleVersions(ch) {
         const versions = state.book && state.book.versions;
@@ -5801,7 +6051,7 @@
     /** Android 原生壳拦截音量键后调用（通过 window.__readerVolumeKey）；返回 true 表示已处理。 */
     function handleVolumeKey(dir) {
         if (!state.book || state.settings.volumeKeys !== true || $('readerView').hidden) return false;
-        if (!$('settingsSheet').hidden || !$('tocDrawer').hidden || !$('versionsSheet').hidden || !$('annotationSheet').hidden || !$('editSheet').hidden || !$('editPageSheet').hidden || !$('searchSheet').hidden || !$('readerMenu').hidden || !$('chapterRenameSheet').hidden || !$('markStyleSheet').hidden) return false;
+        if (!$('settingsSheet').hidden || !$('tocDrawer').hidden || !$('versionsSheet').hidden || !$('annotationSheet').hidden || !$('editSheet').hidden || !$('editPageSheet').hidden || !$('searchSheet').hidden || !$('readerMenu').hidden || !$('chapterRenameSheet').hidden || !$('chapterDeleteSheet').hidden || !$('markStyleSheet').hidden) return false;
         if (hasLiveSelection()) return false;
         if (dir === 'down') return performTapAction('nextPage');
         if (dir === 'up') return performTapAction('prevPage');
@@ -5958,12 +6208,9 @@
             try { await saveBook(book, { keepAddedAt: true }); } catch (e) { console.warn('旧书用户消息编号保存失败', e); }
         }
         // v1.2.6：每次打开书都按当前启用的自定义渲染规则重建（规则没变时签名相同直接跳过）。
-        // 关掉规则 → 重建回原文 base 块；旧版没有原文快照的书无从恢复，提示重新导入一次。
+        // 关掉规则 → 重建回原文 base 块；没有原文快照的书保持原样，不再弹提示。
         try {
             if (applyRenderRulesToBook(book)) await saveBook(book, { keepAddedAt: true });
-            else if (!book.messageSources && getEnabledCustomRenderRules().length) {
-                toast('这本是旧版导入的书，需重新导入一次原始 JSONL 后才能随规则开关即时渲染', 3600);
-            }
         } catch (e) { console.warn('自定义渲染规则动态应用失败', e); }
         state.session += 1;
         state.animating = false;
@@ -6087,7 +6334,7 @@
             }
             const idx = document.createElement('span');
             idx.className = 'idx';
-            idx.textContent = String(i + 1).padStart(2, '0');
+            idx.textContent = String(getChapterDisplayNo(ch, i)).padStart(2, '0');
             const tt = document.createElement('span');
             tt.className = 'tt';
         tt.textContent = getChapterTitle(ch, i);
@@ -6382,8 +6629,19 @@
         });
         $('menuBookmarkBtn').addEventListener('click', () => { closeReaderMenu(); toggleBookmarkAtCurrent(); });
         $('menuRenameChapterBtn').addEventListener('click', openChapterRenameSheet);
+        $('menuDeleteChapterBtn').addEventListener('click', () => openChapterDeleteSheet());
         $('menuEditPageBtn').addEventListener('click', () => { closeReaderMenu(); openEditPageSheet(); });
         $('menuSearchBtn').addEventListener('click', () => { closeReaderMenu(); openSearch(); });
+        $('menuExportBookBtn').addEventListener('click', async () => {
+            closeReaderMenu();
+            saveProgressNow();
+            await exportSingleBook(state.book.id);
+        });
+        $('menuExportTxtBtn').addEventListener('click', async () => {
+            closeReaderMenu();
+            saveProgressNow();
+            await exportSingleBookText(state.book.id);
+        });
 
         $('annotBookmarkBtn').addEventListener('click', () => { void underlineSelection(); });
         $('annotNoteBtn').addEventListener('click', noteSelection);
@@ -6398,6 +6656,10 @@
         $('chapterRenameInput').addEventListener('keydown', e => {
             if (e.key === 'Enter') { e.preventDefault(); void saveChapterRenameSheet(); }
         });
+        $('chapterDeleteClose').addEventListener('click', closeChapterDeleteSheet);
+        $('chapterDeleteMask').addEventListener('click', closeChapterDeleteSheet);
+        $('chapterDeleteCancel').addEventListener('click', closeChapterDeleteSheet);
+        $('chapterDeleteConfirm').addEventListener('click', () => { void confirmDeleteChapter(); });
 
         $('annotationClose').addEventListener('click', closeAnnotationSheet);
         $('annotationMask').addEventListener('click', closeAnnotationSheet);
@@ -6558,6 +6820,7 @@
         if (!$('searchSheet').hidden) { closeSearch(); return '1'; }
         if (state.searchNav) { hideSearchNav(); return '1'; }
         if (!$('chapterRenameSheet').hidden) { closeChapterRenameSheet(); return '1'; }
+        if (!$('chapterDeleteSheet').hidden) { closeChapterDeleteSheet(); return '1'; }
         if (!$('meStyleSheet').hidden) { closeMeStyleSheet(); return '1'; }
         if (!$('readerMenu').hidden) { closeReaderMenu(); return '1'; }
         if (!$('versionsSheet').hidden) { closeVersions(); return '1'; }
@@ -6594,6 +6857,7 @@
         getResolvedAnnotations, visibleEditableBlocks, refreshSelectionToolbar,
         openRenameSheet, saveRenameSheet, closeRenameSheet, installBookCover, clearBookCover, syncShelfCovers,
         openChapterRenameSheet, saveChapterRenameSheet, closeChapterRenameSheet,
+        openChapterDeleteSheet, confirmDeleteChapter, closeChapterDeleteSheet,
         openGroupSheet, openGroupSheetFor, closeGroupSheet, assignSelectedToGroup, saveGroupNameAction, deleteGroup,
         openRenderRulesSheet, closeRenderRulesSheet, importRenderRulesFile, clearCustomRenderRules, getCustomRenderRules,
         openRenderRuleEditor, closeRenderRuleEditor, saveRenderRuleEditor, deleteRenderRule,
@@ -6605,7 +6869,7 @@
         openMeStyleSheet, closeMeStyleSheet, saveMeStyleSheet, resetMeStyleSheet,
         installCustomFont, installCustomBackground, removeCustomFont, removeCustomBackground, syncGestureControls,
         buildBackupObject, summarizeBackupObject, backupSummaryText, restoreBackupPayload, exportAllBackup, openBackupSheet, closeBackupSheet,
-        getStorageUsage, importFilesWithProgress, importResultSummaryText, importSingleBookExport, exportSingleBook,
+        getStorageUsage, importFilesWithProgress, importResultSummaryText, importSingleBookExport, exportSingleBook, buildBookTxtSnapshot, exportSingleBookText,
         buildNotesMarkdown, exportCurrentBookNotes, saveTextFile, isNativeSaveAvailable,
         preserveReadingDataOnReimport, keptReadingSummary, applyVersionSelectionToChapters, handleVolumeKey, syncNativeReadingFlags,
         saveBook, bookGet, metaGet, assetPut, assetGet, assetDelete,
