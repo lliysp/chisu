@@ -181,7 +181,7 @@
                 e.stopPropagation();
                 closeReaderMenu();
                 dismissSelection();
-                openAnnotationEditor(annMark.dataset.annId);
+                openAnnotationPreview(annMark.dataset.annId);
                 return;
             }
             if (!$('readerMenu').hidden && !e.target.closest?.('#readerMenu, #menuTopBtn')) closeReaderMenu();

@@ -91,6 +91,7 @@
     let selectionTimer = 0;
     let annotationEditingId = '';
     let annotationDraft = null;
+    let annotationPreviewId = '';
     let editTargetBid = '';
     let editTargetPart = 0;
     let editDeleteArmed = false;

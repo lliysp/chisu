@@ -143,27 +143,82 @@
         if (!anchor) return null;
         return ((state.book && state.book.annotations) || []).find(a => a && a.bid === anchor.bid && (a.part | 0) === (anchor.part | 0) && a.excerpt === anchor.excerpt && a.start === anchor.start) || null;
     }
+    function annotationHasNote(ann) {
+        return Boolean(String((ann && ann.note) || '').trim());
+    }
+    function annotationDateText(timestamp) {
+        const when = new Date(Number(timestamp) || 0);
+        if (!timestamp || Number.isNaN(when.getTime())) return '';
+        const pad = n => String(n).padStart(2, '0');
+        return `${when.getFullYear()}/${pad(when.getMonth() + 1)}/${pad(when.getDate())} ${pad(when.getHours())}:${pad(when.getMinutes())}`;
+    }
     function openAnnotationCompose(anchor) {
         if (!anchor || !state.book) return;
         annotationEditingId = '';
         annotationDraft = { ...anchor };
-        $('annotationSheetTitle').textContent = '划线备注';
+        annotationPreviewId = '';
+        $('annotationSheetTitle').textContent = '添加备注';
+        $('annotationSheet').setAttribute('aria-label', '添加备注');
         $('annotationExcerpt').textContent = anchor.excerpt;
         $('annotationNoteInput').value = '';
+        $('annotationEditor').hidden = false;
+        $('annotationPreview').hidden = true;
         $('annotationDeleteBtn').hidden = true;
+        $('annotationCancelBtn').hidden = false;
+        $('annotationSaveBtn').hidden = false;
+        $('annotationEditBtn').hidden = true;
         $('annotationMask').hidden = false;
         $('annotationSheet').hidden = false;
         setTimeout(() => { try { $('annotationNoteInput').focus(); } catch (e) { /* ignore */ } }, 120);
     }
+    function openAnnotationPreview(annId) {
+        const ann = findAnnotation(annId);
+        if (!ann) { toast('这条划线已不在了'); return; }
+        const hasNote = annotationHasNote(ann);
+        const loc = findBlockByBid(ann.bid);
+        annotationEditingId = '';
+        annotationDraft = null;
+        annotationPreviewId = ann.id;
+        const title = hasNote ? '备注预览' : '划线收藏';
+        $('annotationSheetTitle').textContent = title;
+        $('annotationSheet').setAttribute('aria-label', title);
+        $('annotationExcerpt').textContent = ann.excerpt || '';
+        $('annotationKindBadge').textContent = hasNote ? '备注' : '书签';
+        $('annotationKindBadge').classList.toggle('is-note', hasNote);
+        $('annotationMeta').textContent = [loc && loc.chapterTitle, annotationDateText(ann.createdAt)].filter(Boolean).join(' · ');
+        $('annotationNoteView').textContent = hasNote ? String(ann.note).trim() : '还没有备注，可以点「添加备注」写一条。';
+        $('annotationNoteView').classList.toggle('is-empty', !hasNote);
+        $('annotationEditor').hidden = true;
+        $('annotationPreview').hidden = false;
+        $('annotationDeleteBtn').hidden = false;
+        $('annotationDeleteBtn').textContent = hasNote ? '删除划线' : '取消收藏';
+        $('annotationCancelBtn').hidden = true;
+        $('annotationSaveBtn').hidden = true;
+        $('annotationEditBtn').hidden = false;
+        $('annotationEditBtn').textContent = hasNote ? '编辑备注' : '添加备注';
+        try { $('annotationNoteInput').blur(); } catch (e) { /* ignore */ }
+        $('annotationMask').hidden = false;
+        $('annotationSheet').hidden = false;
+    }
     function openAnnotationEditor(annId) {
         const ann = findAnnotation(annId);
         if (!ann) { toast('这条划线已不在了'); return; }
+        const hasNote = annotationHasNote(ann);
         annotationEditingId = ann.id;
         annotationDraft = null;
-        $('annotationSheetTitle').textContent = ann.kind === 'note' && ann.note ? '编辑备注' : '划线备注';
+        annotationPreviewId = ann.id;
+        const title = hasNote ? '编辑备注' : '添加备注';
+        $('annotationSheetTitle').textContent = title;
+        $('annotationSheet').setAttribute('aria-label', title);
         $('annotationExcerpt').textContent = ann.excerpt;
         $('annotationNoteInput').value = ann.note || '';
+        $('annotationEditor').hidden = false;
+        $('annotationPreview').hidden = true;
         $('annotationDeleteBtn').hidden = false;
+        $('annotationDeleteBtn').textContent = '删除划线';
+        $('annotationCancelBtn').hidden = false;
+        $('annotationSaveBtn').hidden = false;
+        $('annotationEditBtn').hidden = true;
         $('annotationMask').hidden = false;
         $('annotationSheet').hidden = false;
         setTimeout(() => { try { $('annotationNoteInput').focus(); } catch (e) { /* ignore */ } }, 120);
@@ -173,33 +228,45 @@
         $('annotationSheet').hidden = true;
         annotationEditingId = '';
         annotationDraft = null;
+        annotationPreviewId = '';
+    }
+    function cancelAnnotationEdit() {
+        if (annotationEditingId && annotationPreviewId) {
+            openAnnotationPreview(annotationPreviewId);
+            return;
+        }
+        closeAnnotationSheet();
     }
     async function saveAnnotationSheet() {
         if (!state.book || state.animating) return;
         const note = $('annotationNoteInput').value.replace(/\r\n?/g, '\n').trim();
         const annotations = [...(state.book.annotations || [])];
         let message = '';
+        let savedId = '';
         if (annotationEditingId) {
             const idx = annotations.findIndex(a => a && a.id === annotationEditingId);
             if (idx < 0) { closeAnnotationSheet(); return; }
+            savedId = annotations[idx].id;
             annotations[idx] = { ...annotations[idx], note, kind: note ? 'note' : 'underline' };
             message = note ? '备注已保存' : '已清空备注，保留划线';
         } else if (annotationDraft) {
+            savedId = newAnnotationId();
             annotations.push({
-                id: newAnnotationId(), bid: annotationDraft.bid, part: annotationDraft.part,
+                id: savedId, bid: annotationDraft.bid, part: annotationDraft.part,
                 start: annotationDraft.start, end: annotationDraft.end, excerpt: annotationDraft.excerpt,
                 kind: note ? 'note' : 'underline', note, createdAt: Date.now(),
             });
-            message = note ? '已添加划线备注' : '已添加划线书签';
+            message = note ? '备注已添加' : '已收藏这段文字';
         } else return;
         const newBook = { ...state.book, annotations };
         const ok = await commitBookChange(newBook, { successMessage: message });
-        if (ok) closeAnnotationSheet();
+        if (ok) openAnnotationPreview(savedId);
     }
     async function deleteCurrentAnnotation() {
-        if (!state.book || !annotationEditingId || state.animating) return;
-        const newBook = { ...state.book, annotations: (state.book.annotations || []).filter(a => !a || a.id !== annotationEditingId) };
-        const ok = await commitBookChange(newBook, { successMessage: '已删除划线' });
+        const annId = annotationEditingId || annotationPreviewId;
+        if (!state.book || !annId || state.animating) return;
+        const newBook = { ...state.book, annotations: (state.book.annotations || []).filter(a => !a || a.id !== annId) };
+        const ok = await commitBookChange(newBook, { successMessage: annotationHasNote(findAnnotation(annId)) ? '已删除划线和备注' : '已取消收藏' });
         if (ok) closeAnnotationSheet();
     }
     async function underlineSelection() {
@@ -207,9 +274,9 @@
         const anchor = { ...pendingSelection };
         const existing = matchingAnnotationForSelection(anchor);
         dismissSelection();
-        if (existing) { openAnnotationEditor(existing.id); return; }
+        if (existing) { openAnnotationPreview(existing.id); return; }
         const ann = { id: newAnnotationId(), bid: anchor.bid, part: anchor.part, start: anchor.start, end: anchor.end, excerpt: anchor.excerpt, kind: 'underline', note: '', createdAt: Date.now() };
-        await commitBookChange({ ...state.book, annotations: [...(state.book.annotations || []), ann] }, { successMessage: '已添加划线书签' });
+        await commitBookChange({ ...state.book, annotations: [...(state.book.annotations || []), ann] }, { successMessage: '已收藏这段文字' });
     }
     function noteSelection() {
         if (!pendingSelection) return;

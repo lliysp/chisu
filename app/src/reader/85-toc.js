@@ -461,7 +461,8 @@
 
         $('annotationClose').addEventListener('click', closeAnnotationSheet);
         $('annotationMask').addEventListener('click', closeAnnotationSheet);
-        $('annotationCancelBtn').addEventListener('click', closeAnnotationSheet);
+        $('annotationCancelBtn').addEventListener('click', cancelAnnotationEdit);
+        $('annotationEditBtn').addEventListener('click', () => { if (annotationPreviewId) openAnnotationEditor(annotationPreviewId); });
         $('annotationSaveBtn').addEventListener('click', () => { void saveAnnotationSheet(); });
         $('annotationDeleteBtn').addEventListener('click', () => { void deleteCurrentAnnotation(); });
 

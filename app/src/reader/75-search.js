@@ -153,6 +153,7 @@
         if (!hit) { toast('这条划线所在的版本当前没有显示'); return; }
         closeToc();
         jumpToLocation(hit.chapter, hit.block.bid, hit.part, hit.start, annId);
+        openAnnotationPreview(annId);
     }
     function jumpToSearchResult(index) {
         const m = searchMatches[index];

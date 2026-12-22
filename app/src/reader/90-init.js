@@ -144,7 +144,7 @@
         setTocTab,
         toggleBookmarkAtCurrent, updateBookmarkUI,
         openReaderMenu, closeReaderMenu, underlineSelection, noteSelection, editSelectionBlock,
-        openAnnotationEditor, saveAnnotationSheet, deleteCurrentAnnotation, closeAnnotationSheet,
+        openAnnotationPreview, openAnnotationEditor, saveAnnotationSheet, deleteCurrentAnnotation, closeAnnotationSheet, cancelAnnotationEdit,
         openEditSheet, saveEditSheet, restoreEditOriginal, requestDeleteEditBlock, deleteEditBlock, openEditPageSheet, closeEditPageSheet,
         openSearch, closeSearch, searchBook, jumpToSearchResult, jumpToAnnotation, stepSearchNav, hideSearchNav, renderSearchResults,
         getResolvedAnnotations, visibleEditableBlocks, refreshSelectionToolbar,
