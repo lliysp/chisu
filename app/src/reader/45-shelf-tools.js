@@ -707,6 +707,10 @@
         });
         $('shelfSearchBtn').addEventListener('click', openShelfSearch);
         $('shelfSearchClose').addEventListener('click', closeShelfSearch);
+        $('continueReading')?.addEventListener('click', () => {
+            const id = $('continueReading')?.dataset.bookId;
+            if (id) openBook(id);
+        });
         $('shelfSearchInput').addEventListener('input', e => {
             state.shelfQuery = e.target.value || '';
             renderShelf();

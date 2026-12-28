@@ -5,7 +5,7 @@
 (() => {
     'use strict';
 
-    const APP_VERSION = "1.4.0";
+    const APP_VERSION = "1.5.0";
     const $ = id => document.getElementById(id);
     const DB_NAME = 'srbook-reader';
     const DB_VER = 3;
@@ -1579,6 +1579,11 @@
         renderShelf();
         toast(`已删除分组「${g.name}」，书回到未分组`, 2200);
     }
+    function shelfProgressPercent(meta, progress) {
+        if (!progress) return 0;
+        return Math.min(100, Math.floor(((progress.chapter + (progress.ratio || 0)) / Math.max(1, meta.chapterCount)) * 100));
+    }
+
     function renderShelf() {
         const grid = $('bookGrid');
         const empty = $('shelfEmpty');
@@ -1609,6 +1614,36 @@
         $('shelfSearchEmpty').textContent = groupEmpty ? '这个分组还没有书' : '没有找到匹配的书';
         renderGroupTabs();
         $('shelfTip').hidden = metas.length === 0;
+        const progressById = new Map();
+        const progressOf = meta => {
+            if (!progressById.has(meta.id)) progressById.set(meta.id, loadProgress(meta.id));
+            return progressById.get(meta.id);
+        };
+        let continueBook = null;
+        if (!state.manageMode && !query) {
+            for (const meta of metas) {
+                const progress = progressOf(meta);
+                if (!progress || !progress.updated) continue;
+                if (!continueBook || progress.updated > continueBook.progress.updated) continueBook = { meta, progress };
+            }
+        }
+        const continueEl = $('continueReading');
+        if (continueEl) {
+            if (!continueBook) {
+                continueEl.hidden = true;
+            } else {
+                const total = Math.max(1, Number(continueBook.meta.chapterCount) || 1);
+                const percent = shelfProgressPercent(continueBook.meta, continueBook.progress);
+                const chapterNo = Math.min(total, Math.max(1, continueBook.progress.chapter + 1));
+                continueEl.dataset.bookId = continueBook.meta.id;
+                continueEl.hidden = false;
+                $('continueTitle').textContent = continueBook.meta.title || '未命名';
+                $('continueMeta').textContent = percent >= 100
+                    ? `已读完 · 共 ${total} 章`
+                    : `第 ${chapterNo} / ${total} 章 · 已读 ${percent}%`;
+                $('continueFill').style.width = percent + '%';
+            }
+        }
         grid.replaceChildren();
         const frag = document.createDocumentFragment();
         metas.forEach((meta, index) => {
@@ -1665,8 +1700,8 @@
             titleRow.append(t2, menuBtn);
             const prog = document.createElement('div');
             prog.className = 'book-progress';
-            const p = loadProgress(meta.id);
-            const pct = p ? Math.min(100, Math.floor(((p.chapter + (p.ratio || 0)) / Math.max(1, meta.chapterCount)) * 100)) : 0;
+            const p = progressOf(meta);
+            const pct = shelfProgressPercent(meta, p);
             const st = document.createElement('span');
             st.className = 'state' + (p ? '' : ' idle');
             st.textContent = p ? (pct >= 100 ? '已读完' : `已读 ${pct}%`) : '未开始';
@@ -2433,6 +2468,10 @@
         });
         $('shelfSearchBtn').addEventListener('click', openShelfSearch);
         $('shelfSearchClose').addEventListener('click', closeShelfSearch);
+        $('continueReading')?.addEventListener('click', () => {
+            const id = $('continueReading')?.dataset.bookId;
+            if (id) openBook(id);
+        });
         $('shelfSearchInput').addEventListener('input', e => {
             state.shelfQuery = e.target.value || '';
             renderShelf();

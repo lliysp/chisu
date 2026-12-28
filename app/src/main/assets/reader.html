@@ -46,12 +46,21 @@
       <button id="shelfSearchClose" class="plain-btn" type="button">取消</button>
     </div>
     <nav id="groupTabs" class="group-tabs" aria-label="书架分组" hidden></nav>
+    <button id="continueReading" class="continue-reading" type="button" hidden>
+      <span class="continue-copy">
+        <span class="continue-kicker">继续阅读</span>
+        <span id="continueTitle" class="continue-title"></span>
+        <span id="continueMeta" class="continue-meta"></span>
+      </span>
+      <span class="continue-arrow" aria-hidden="true">→</span>
+      <span class="continue-track" aria-hidden="true"><i id="continueFill"></i></span>
+    </button>
     <p id="shelfSearchEmpty" class="shelf-search-empty" hidden>没有找到匹配的书</p>
 
     <div id="shelfEmpty" class="empty" hidden>
       <img class="empty-logo" src="logo-full.webp" alt="" aria-hidden="true" draggable="false">
       <h2>书架还是空的</h2>
-      <p>在酒馆的聊天记录列表里点「导出 JSONL 聊天文件」，<br>把 <code>.jsonl</code> 传到手机，点这里导入就能离线阅读。<br>只读本地文件，不需要打开酒馆，也不联网。</p>
+      <p>在酒馆的聊天记录列表里点「导出 JSONL 聊天文件」，<br>把 <code>.jsonl</code> 传到手机，点这里导入就能离线阅读。<br>阅读和导入不联网；只在主动点「检查更新」时访问 GitHub。</p>
       <button id="emptyImportBtn" class="btn primary big" type="button">＋ 导入聊天记录</button>
     </div>
 
@@ -66,10 +75,11 @@
     <div id="readerTopChrome" class="reader-chrome reader-top-chrome">
       <header class="reader-top">
         <button id="backBtn" class="rt-btn back" type="button" aria-label="返回书架"><span class="chev" aria-hidden="true">←</span><span class="rt-back-label">返回书架</span></button>
-        <div class="rt-title-wrap">
+        <div class="rt-title-wrap" hidden aria-hidden="true">
           <div id="readerBookTitle" class="rt-title">书名</div>
           <div id="readerChapterMini" class="rt-sub"></div>
         </div>
+        <span class="rt-spacer" aria-hidden="true"></span>
         <button id="versionTopBtn" class="rt-btn version-top" type="button" hidden>版本</button>
         <button id="menuTopBtn" class="rt-btn menu-top" type="button" aria-label="更多操作" aria-haspopup="menu" aria-expanded="false">⋯</button>
         <button id="bookmarkTopBtn" class="rt-btn bookmark" type="button" aria-label="添加书签" aria-pressed="false" hidden>
