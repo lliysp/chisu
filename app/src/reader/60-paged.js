@@ -82,6 +82,21 @@
         flow.style.transition = animate ? `transform ${ms}ms cubic-bezier(.2,.72,.25,1)` : 'none';
         flow.style.transform = `translate3d(${x}px,0,0)`;
     }
+    /** 左右翻页只让当前页及相邻页留在合成层里，避免整章几十页一起进入 GPU 纹理。 */
+    function windowFlowClip(flow, firstPage, pages, width = state.pageWidth) {
+        if (!flow) return;
+        if (state.settings.mode !== 'slide') {
+            flow.style.clipPath = '';
+            return;
+        }
+        const w = Math.max(1, Math.floor(width || state.pageWidth || 1));
+        const total = Math.max(1, Math.round(flow.scrollWidth / w));
+        const start = clamp(Math.floor(Number(firstPage) || 0), 0, total - 1);
+        const end = Math.min(total, start + Math.max(1, Math.floor(pages) || 1));
+        const left = start * w;
+        const right = Math.max(0, flow.scrollWidth - end * w);
+        flow.style.clipPath = `inset(0px ${-right}px 0px ${left}px)`;
+    }
 
     /** 按当前纸面宽度重新分列（更改字号/行距/旋转后也会走这里），并回到 ratio 对应的页。 */
     function layoutPaged({ ratio = 0, page = null } = {}) {
@@ -100,6 +115,7 @@
         }
         state.page = clamp(Math.floor(Number(p) || 0), 0, state.pageCount - 1);
         setFlowX(flow, -state.page * width);
+        windowFlowClip(flow, state.page, 2, width);
         updatePagedChrome();
         updateProgressUI();
     }
@@ -322,6 +338,7 @@
         const pages = countFlowPages(flow, width);
         const page = dir === 'prev' ? pages - 1 : 0;
         setFlowX(flow, -page * width);
+        windowFlowClip(flow, page, 1, width);
         target.page = page;
         target.pages = pages;
         return { wrap, flow, pages };
@@ -332,6 +349,9 @@
             g.extra = buildSlideExtra(g.target, g.dir);
             g.extra.wrap.style.transition = 'none';
             g.extra.wrap.style.transform = `translate3d(${g.dir === 'next' ? g.width : -g.width}px,0,0)`;
+            windowFlowClip($('pageFlow'), state.page, 1, g.width);
+        } else if (g.target) {
+            windowFlowClip($('pageFlow'), g.dir === 'next' ? state.page : Math.max(0, state.page - 1), 2, g.width);
         }
         return g;
     }
@@ -359,6 +379,7 @@
             if (session !== state.session) return false;
             setFlowX(flow, -state.page * width);
             if (g.extra) g.extra.wrap.remove();
+            windowFlowClip(flow, state.page, 2, width);
             return false;
         }
         const dur = animMs(300);

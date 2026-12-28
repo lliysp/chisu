@@ -5,7 +5,7 @@
 (() => {
     'use strict';
 
-    const APP_VERSION = "1.5.0";
+    const APP_VERSION = "1.6.0";
     const $ = id => document.getElementById(id);
     const DB_NAME = 'srbook-reader';
     const DB_VER = 3;
@@ -1016,12 +1016,38 @@
         $('settingsFab').addEventListener('click', openSettings);
         $('settingsClose').addEventListener('click', closeSettings);
         $('settingsMask').addEventListener('click', closeSettings);
-        // v1.2.9：阅读设置分区折叠，同一时间只展开一组；默认展开「排版与阅读」。
-        const settingSections = [...$('settingsSheet').querySelectorAll('details.setting-section')];
-        settingSections.forEach(sec => sec.addEventListener('toggle', () => {
-            if (!sec.open) return;
-            for (const other of settingSections) if (other !== sec && other.open) other.open = false;
-        }));
+        const settingsTabs = [...$('settingsTabs').querySelectorAll('.settings-tab')];
+        settingsTabs.forEach(tab => tab.addEventListener('click', () => setSettingsTab(tab.dataset.settingTab)));
+        $('settingsTabs').addEventListener('keydown', e => {
+            const tab = e.target.closest?.('.settings-tab');
+            if (!tab) return;
+            const index = settingsTabs.indexOf(tab);
+            let next = null;
+            if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = settingsTabs[(index + 1) % settingsTabs.length];
+            else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') next = settingsTabs[(index - 1 + settingsTabs.length) % settingsTabs.length];
+            else if (e.key === 'Home') next = settingsTabs[0];
+            else if (e.key === 'End') next = settingsTabs[settingsTabs.length - 1];
+            if (!next) return;
+            e.preventDefault();
+            setSettingsTab(next.dataset.settingTab, { focus: true });
+        });
+        setSettingsTab('type');
+    }
+    function setSettingsTab(tabName, { focus = false } = {}) {
+        const tabs = [...$('settingsTabs').querySelectorAll('.settings-tab')];
+        const active = tabs.find(tab => tab.dataset.settingTab === tabName) || tabs[0];
+        if (!active) return;
+        for (const tab of tabs) {
+            const on = tab === active;
+            tab.classList.toggle('is-on', on);
+            tab.setAttribute('aria-selected', on ? 'true' : 'false');
+            tab.tabIndex = on ? 0 : -1;
+            const pane = document.getElementById(tab.getAttribute('aria-controls') || '');
+            if (pane) pane.hidden = !on;
+        }
+        if (focus) active.focus();
+        const panes = $('settingsPanes');
+        if (panes) panes.scrollTop = 0;
     }
     function openSettings() {
         if (!state.book) return;
@@ -1029,6 +1055,8 @@
         setChromeVisible(true);
         $('settingsMask').hidden = false;
         $('settingsSheet').hidden = false;
+        const active = $('settingsTabs').querySelector('.settings-tab.is-on');
+        setSettingsTab(active?.dataset.settingTab || 'type');
     }
     function closeSettings() {
         $('settingsMask').hidden = true;
@@ -4665,6 +4693,21 @@
         flow.style.transition = animate ? `transform ${ms}ms cubic-bezier(.2,.72,.25,1)` : 'none';
         flow.style.transform = `translate3d(${x}px,0,0)`;
     }
+    /** 左右翻页只让当前页及相邻页留在合成层里，避免整章几十页一起进入 GPU 纹理。 */
+    function windowFlowClip(flow, firstPage, pages, width = state.pageWidth) {
+        if (!flow) return;
+        if (state.settings.mode !== 'slide') {
+            flow.style.clipPath = '';
+            return;
+        }
+        const w = Math.max(1, Math.floor(width || state.pageWidth || 1));
+        const total = Math.max(1, Math.round(flow.scrollWidth / w));
+        const start = clamp(Math.floor(Number(firstPage) || 0), 0, total - 1);
+        const end = Math.min(total, start + Math.max(1, Math.floor(pages) || 1));
+        const left = start * w;
+        const right = Math.max(0, flow.scrollWidth - end * w);
+        flow.style.clipPath = `inset(0px ${-right}px 0px ${left}px)`;
+    }
 
     /** 按当前纸面宽度重新分列（更改字号/行距/旋转后也会走这里），并回到 ratio 对应的页。 */
     function layoutPaged({ ratio = 0, page = null } = {}) {
@@ -4683,6 +4726,7 @@
         }
         state.page = clamp(Math.floor(Number(p) || 0), 0, state.pageCount - 1);
         setFlowX(flow, -state.page * width);
+        windowFlowClip(flow, state.page, 2, width);
         updatePagedChrome();
         updateProgressUI();
     }
@@ -4905,6 +4949,7 @@
         const pages = countFlowPages(flow, width);
         const page = dir === 'prev' ? pages - 1 : 0;
         setFlowX(flow, -page * width);
+        windowFlowClip(flow, page, 1, width);
         target.page = page;
         target.pages = pages;
         return { wrap, flow, pages };
@@ -4915,6 +4960,9 @@
             g.extra = buildSlideExtra(g.target, g.dir);
             g.extra.wrap.style.transition = 'none';
             g.extra.wrap.style.transform = `translate3d(${g.dir === 'next' ? g.width : -g.width}px,0,0)`;
+            windowFlowClip($('pageFlow'), state.page, 1, g.width);
+        } else if (g.target) {
+            windowFlowClip($('pageFlow'), g.dir === 'next' ? state.page : Math.max(0, state.page - 1), 2, g.width);
         }
         return g;
     }
@@ -4942,6 +4990,7 @@
             if (session !== state.session) return false;
             setFlowX(flow, -state.page * width);
             if (g.extra) g.extra.wrap.remove();
+            windowFlowClip(flow, state.page, 2, width);
             return false;
         }
         const dur = animMs(300);
@@ -5098,6 +5147,7 @@
 
         if (mode === 'scroll') {
             clearPageTransients();
+            $('pageFlow').style.clipPath = '';
             $('readerScroll').hidden = false;
             $('readerPaged').hidden = true;
             const article = $('chapterArticle');

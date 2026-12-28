@@ -613,12 +613,38 @@
         $('settingsFab').addEventListener('click', openSettings);
         $('settingsClose').addEventListener('click', closeSettings);
         $('settingsMask').addEventListener('click', closeSettings);
-        // v1.2.9：阅读设置分区折叠，同一时间只展开一组；默认展开「排版与阅读」。
-        const settingSections = [...$('settingsSheet').querySelectorAll('details.setting-section')];
-        settingSections.forEach(sec => sec.addEventListener('toggle', () => {
-            if (!sec.open) return;
-            for (const other of settingSections) if (other !== sec && other.open) other.open = false;
-        }));
+        const settingsTabs = [...$('settingsTabs').querySelectorAll('.settings-tab')];
+        settingsTabs.forEach(tab => tab.addEventListener('click', () => setSettingsTab(tab.dataset.settingTab)));
+        $('settingsTabs').addEventListener('keydown', e => {
+            const tab = e.target.closest?.('.settings-tab');
+            if (!tab) return;
+            const index = settingsTabs.indexOf(tab);
+            let next = null;
+            if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = settingsTabs[(index + 1) % settingsTabs.length];
+            else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') next = settingsTabs[(index - 1 + settingsTabs.length) % settingsTabs.length];
+            else if (e.key === 'Home') next = settingsTabs[0];
+            else if (e.key === 'End') next = settingsTabs[settingsTabs.length - 1];
+            if (!next) return;
+            e.preventDefault();
+            setSettingsTab(next.dataset.settingTab, { focus: true });
+        });
+        setSettingsTab('type');
+    }
+    function setSettingsTab(tabName, { focus = false } = {}) {
+        const tabs = [...$('settingsTabs').querySelectorAll('.settings-tab')];
+        const active = tabs.find(tab => tab.dataset.settingTab === tabName) || tabs[0];
+        if (!active) return;
+        for (const tab of tabs) {
+            const on = tab === active;
+            tab.classList.toggle('is-on', on);
+            tab.setAttribute('aria-selected', on ? 'true' : 'false');
+            tab.tabIndex = on ? 0 : -1;
+            const pane = document.getElementById(tab.getAttribute('aria-controls') || '');
+            if (pane) pane.hidden = !on;
+        }
+        if (focus) active.focus();
+        const panes = $('settingsPanes');
+        if (panes) panes.scrollTop = 0;
     }
     function openSettings() {
         if (!state.book) return;
@@ -626,6 +652,8 @@
         setChromeVisible(true);
         $('settingsMask').hidden = false;
         $('settingsSheet').hidden = false;
+        const active = $('settingsTabs').querySelector('.settings-tab.is-on');
+        setSettingsTab(active?.dataset.settingTab || 'type');
     }
     function closeSettings() {
         $('settingsMask').hidden = true;

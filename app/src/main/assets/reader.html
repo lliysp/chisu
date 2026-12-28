@@ -188,172 +188,180 @@
 
   <!-- ══════════ 阅读设置 ══════════ -->
   <div id="settingsMask" class="mask" hidden></div>
-  <section id="settingsSheet" class="sheet" hidden aria-label="阅读设置">
+  <section id="settingsSheet" class="sheet settings-sheet" hidden aria-label="阅读设置">
     <div class="sheet-grab" aria-hidden="true"></div>
-    <div class="sheet-head">
-      <h3>阅读设置</h3>
-      <button id="settingsClose" class="icon-btn" type="button" aria-label="关闭设置">×</button>
+    <div class="sheet-head settings-head">
+      <div class="settings-head-copy">
+        <h3>阅读设置</h3>
+        <p class="settings-lead">只改外观和操作，不会改动正文。</p>
+      </div>
+      <button id="settingsClose" class="icon-btn settings-close" type="button" aria-label="关闭设置">×</button>
     </div>
-    <p class="settings-lead">按分类点开调整。只改外观和操作，不会改动正文。</p>
-
-    <details class="setting-section" data-setting-section="type" open>
-      <summary class="setting-section-head">
-        <span class="setting-section-title">排版与阅读</span>
-        <span class="setting-section-meta">字号 · 行距 · 字体 · 阅读方式</span>
-        <span class="setting-section-chev" aria-hidden="true">›</span>
-      </summary>
-      <div class="setting-section-body">
-    <div class="setting-group">
-      <div class="setting-label"><span>字号</span><span id="fontSizeVal" class="setting-val">18</span></div>
-      <input id="fontSizeRange" class="range" type="range" min="14" max="28" step="1" value="18">
+    <div id="settingsTabs" class="settings-tabs" role="tablist" aria-label="设置分类">
+      <button id="settingsTabType" class="settings-tab is-on" type="button" role="tab" data-setting-tab="type" aria-selected="true" aria-controls="settingsPaneType" tabindex="0">排版</button>
+      <button id="settingsTabTheme" class="settings-tab" type="button" role="tab" data-setting-tab="theme" aria-selected="false" aria-controls="settingsPaneTheme" tabindex="-1">主题</button>
+      <button id="settingsTabDisplay" class="settings-tab" type="button" role="tab" data-setting-tab="display" aria-selected="false" aria-controls="settingsPaneDisplay" tabindex="-1">显示</button>
+      <button id="settingsTabGesture" class="settings-tab" type="button" role="tab" data-setting-tab="gesture" aria-selected="false" aria-controls="settingsPaneGesture" tabindex="-1">手势</button>
     </div>
 
-    <div class="setting-group">
-      <div class="setting-label"><span>行距</span><span id="lineHeightVal" class="setting-val">1.9</span></div>
-      <input id="lineHeightRange" class="range" type="range" min="1.5" max="2.4" step="0.1" value="1.9">
-    </div>
-
-    <div class="setting-group">
-      <div class="setting-label"><span>字体</span><span id="fontFileStatus" class="setting-tip">系统字体</span></div>
-      <div class="seg" id="fontSeg">
-        <button type="button" data-font="serif">宋体</button>
-        <button type="button" data-font="sans">黑体</button>
-        <button type="button" data-font="kai">楷体</button>
-        <button type="button" data-font="custom">自定义</button>
-      </div>
-      <div class="inline-tools">
-        <button id="fontUploadBtn" class="plain-btn" type="button">选择字体文件…</button>
-        <button id="fontRemoveBtn" class="plain-btn quiet" type="button" hidden>移除自定义字体</button>
-      </div>
-      <input id="fontFileInput" type="file" accept=".ttf,.otf,.woff,.woff2,font/ttf,font/otf,font/woff,font/woff2" hidden>
-    </div>
-
-    <div class="setting-group">
-      <div class="setting-label"><span>阅读方式</span></div>
-      <div class="seg seg-mode" id="modeSeg">
-        <button type="button" data-mode="scroll">上下滑动</button>
-        <button type="button" data-mode="slide">左右翻页</button>
-        <button type="button" data-mode="flip">仿真翻页</button>
-      </div>
-    </div>
-
-      </div>
-    </details>
-
-    <details class="setting-section" data-setting-section="theme">
-      <summary class="setting-section-head">
-        <span class="setting-section-title">主题与颜色</span>
-        <span class="setting-section-meta">主题 · 字体颜色 · 引号对白</span>
-        <span class="setting-section-chev" aria-hidden="true">›</span>
-      </summary>
-      <div class="setting-section-body">
-    <div class="setting-group">
-      <div class="setting-label"><span>主题</span></div>
-      <div class="theme-row" id="themeRow">
-        <button type="button" class="theme-chip paper" data-theme="paper"><span class="swatch"></span>米纸</button>
-        <button type="button" class="theme-chip white" data-theme="white"><span class="swatch"></span>纯白</button>
-        <button type="button" class="theme-chip dark" data-theme="dark"><span class="swatch"></span>夜间</button>
-      </div>
-    </div>
-
-    <div class="setting-group">
-      <div class="setting-label"><span>字体颜色</span><span id="textColorVal" class="setting-tip">跟随主题</span></div>
-      <div class="color-row">
-        <button id="textColorReset" class="plain-btn" type="button">跟随主题</button>
-        <label class="color-pick">自定义<input id="textColorInput" type="color" value="#2e2924" aria-label="自定义字体颜色"></label>
-      </div>
-    </div>
-
-    <div class="setting-group">
-      <div class="setting-label"><span>引号对白颜色</span><span id="dialogueColorVal" class="setting-tip">跟随主题</span></div>
-      <div class="color-row">
-        <button id="dialogueColorReset" class="plain-btn" type="button">跟随主题</button>
-        <label class="color-pick">自定义<input id="dialogueColorInput" type="color" value="#a8462f" aria-label="自定义引号对白颜色"></label>
-      </div>
-      <div class="setting-hint">引号里的文字用这个颜色；用户消息的强调色默认也跟随它（没自定义它时跟随「字体颜色」）。可在下方「用户消息样式…」里单独指定用户消息的强调色、底色和文字颜色。关闭「引号内对白变色」后引号文字回到字体颜色。</div>
-    </div>
-      </div>
-    </details>
-
-    <details class="setting-section" data-setting-section="display">
-      <summary class="setting-section-head">
-        <span class="setting-section-title">显示与样式</span>
-        <span class="setting-section-meta">显示 · 用户消息 · 版本 · 背景</span>
-        <span class="setting-section-chev" aria-hidden="true">›</span>
-      </summary>
-      <div class="setting-section-body">
-    <div class="setting-group">
-      <div class="setting-label"><span>阅读显示</span></div>
-      <div class="toggle-row">
-        <label class="toggle-line"><input id="dialogueColorToggle" type="checkbox" checked><span>引号内对白变色</span></label>
-          <label class="toggle-line"><input id="showUserToggle" type="checkbox" checked><span>显示用户消息</span></label>
-          <label class="toggle-line"><input id="showUserNameToggle" type="checkbox" checked><span>显示用户名字</span></label>
-          <label class="toggle-line"><input id="showDividersToggle" type="checkbox"><span>正文分割线（--- / *** / ___）</span></label>
+    <div id="settingsPanes" class="settings-panes">
+      <section id="settingsPaneType" class="setting-pane" role="tabpanel" aria-labelledby="settingsTabType" data-setting-pane="type">
+        <div class="settings-preview">
+          <span class="settings-preview-label">实时预览</span>
+          <p class="settings-preview-text">灯下翻页，字里有风。</p>
         </div>
-        <div class="setting-hint">关闭「显示用户消息」会隐藏全部；打开时可在每条用户消息旁单独隐藏；「显示用户名字」只控制旁注称呼；正文分割线默认不显示，勾选后才显示 Markdown 的 --- / *** / ___ 分隔线（不删原书数据）。</div>
+        <div class="setting-pair">
+          <div class="setting-group">
+            <div class="setting-label"><span>字号</span><span id="fontSizeVal" class="setting-val">18</span></div>
+            <input id="fontSizeRange" class="range" type="range" min="14" max="28" step="1" value="18">
+          </div>
+          <div class="setting-group">
+            <div class="setting-label"><span>行距</span><span id="lineHeightVal" class="setting-val">1.9</span></div>
+            <input id="lineHeightRange" class="range" type="range" min="1.5" max="2.4" step="0.1" value="1.9">
+          </div>
+        </div>
+        <div class="setting-card">
+          <div class="setting-group">
+            <div class="setting-label"><span>字体</span><span id="fontFileStatus" class="setting-tip">系统字体</span></div>
+            <div class="seg" id="fontSeg">
+              <button type="button" data-font="serif">宋体</button>
+              <button type="button" data-font="sans">黑体</button>
+              <button type="button" data-font="kai">楷体</button>
+              <button type="button" data-font="custom">自定义</button>
+            </div>
+            <div class="inline-tools">
+              <button id="fontUploadBtn" class="plain-btn" type="button">选择字体文件…</button>
+              <button id="fontRemoveBtn" class="plain-btn quiet" type="button" hidden>移除自定义字体</button>
+            </div>
+            <input id="fontFileInput" type="file" accept=".ttf,.otf,.woff,.woff2,font/ttf,font/otf,font/woff,font/woff2" hidden>
+          </div>
+        </div>
+        <div class="setting-card">
+          <div class="setting-group">
+            <div class="setting-label"><span>阅读方式</span></div>
+            <div class="seg seg-mode" id="modeSeg">
+              <button type="button" data-mode="scroll">上下滑动</button>
+              <button type="button" data-mode="slide">左右翻页</button>
+              <button type="button" data-mode="flip">仿真翻页</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="settingsPaneTheme" class="setting-pane" role="tabpanel" aria-labelledby="settingsTabTheme" data-setting-pane="theme" hidden>
+        <div class="setting-group">
+          <div class="setting-label"><span>主题</span><span class="setting-tip">三套纸色</span></div>
+          <div class="theme-row" id="themeRow">
+            <button type="button" class="theme-chip paper" data-theme="paper" aria-label="米纸主题"><span class="theme-swatch" aria-hidden="true">文</span><span class="theme-name">米纸</span></button>
+            <button type="button" class="theme-chip white" data-theme="white" aria-label="纯白主题"><span class="theme-swatch" aria-hidden="true">文</span><span class="theme-name">纯白</span></button>
+            <button type="button" class="theme-chip dark" data-theme="dark" aria-label="夜间主题"><span class="theme-swatch" aria-hidden="true">文</span><span class="theme-name">夜间</span></button>
+          </div>
+        </div>
+        <div class="setting-card">
+          <div class="setting-group">
+            <div class="setting-label"><span>字体颜色</span><span id="textColorVal" class="setting-tip">跟随主题</span></div>
+            <div class="color-row">
+              <button id="textColorReset" class="plain-btn" type="button">跟随主题</button>
+              <label class="color-pick">自定义<input id="textColorInput" type="color" value="#2e2924" aria-label="自定义字体颜色"></label>
+            </div>
+          </div>
+          <div class="setting-group">
+            <div class="setting-label"><span>引号对白颜色</span><span id="dialogueColorVal" class="setting-tip">跟随主题</span></div>
+            <div class="color-row">
+              <button id="dialogueColorReset" class="plain-btn" type="button">跟随主题</button>
+              <label class="color-pick">自定义<input id="dialogueColorInput" type="color" value="#a8462f" aria-label="自定义引号对白颜色"></label>
+            </div>
+            <details class="setting-help">
+              <summary>说明</summary>
+              <div class="setting-hint">引号里的文字用这个颜色；用户消息的强调色默认也跟随它（没自定义它时跟随「字体颜色」）。可在下方「用户消息样式…」里单独指定用户消息的强调色、底色和文字颜色。关闭「引号内对白变色」后引号文字回到字体颜色。</div>
+            </details>
+          </div>
+        </div>
+      </section>
+
+      <section id="settingsPaneDisplay" class="setting-pane" role="tabpanel" aria-labelledby="settingsTabDisplay" data-setting-pane="display" hidden>
+        <div class="setting-card">
+          <div class="setting-label"><span>阅读显示</span></div>
+          <div class="toggle-row toggle-stack">
+            <label class="toggle-line"><input id="dialogueColorToggle" type="checkbox" checked><span>引号内对白变色</span></label>
+            <label class="toggle-line"><input id="showUserToggle" type="checkbox" checked><span>显示用户消息</span></label>
+            <label class="toggle-line"><input id="showUserNameToggle" type="checkbox" checked><span>显示用户名字</span></label>
+            <label class="toggle-line"><input id="showDividersToggle" type="checkbox"><span>正文分割线（--- / *** / ___）</span></label>
+          </div>
+          <details class="setting-help">
+            <summary>说明</summary>
+            <div class="setting-hint">关闭「显示用户消息」会隐藏全部；打开时可在每条用户消息旁单独隐藏；「显示用户名字」只控制旁注称呼；正文分割线默认不显示，勾选后才显示 Markdown 的 --- / *** / ___ 分隔线（不删原书数据）。</div>
+          </details>
+        </div>
+        <div class="setting-card setting-links">
+          <div class="setting-link-row">
+            <div class="setting-link-copy">
+              <span class="setting-link-title">折叠与版本样式</span>
+              <span class="setting-link-desc">用户消息折叠条 / 版本切换标记</span>
+            </div>
+            <button id="markStyleOpenBtn" class="setting-pick-btn" type="button" aria-label="自定义折叠与版本样式">自定义 <span aria-hidden="true">›</span></button>
+          </div>
+          <div class="setting-link-row">
+            <div class="setting-link-copy">
+              <span class="setting-link-title">用户消息样式</span>
+              <span id="meStyleSummary" class="setting-link-desc">跟随字体 / 引号颜色</span>
+            </div>
+            <button id="meStyleOpenBtn" class="setting-pick-btn" type="button" aria-label="自定义用户消息样式">自定义 <span aria-hidden="true">›</span></button>
+          </div>
+          <details class="setting-help">
+            <summary>说明</summary>
+            <div class="setting-hint">单独调整「用户」的消息：强调色（名字 / 圆点）、左边线（颜色 / 粗细 / 线型）、底色与不透明度、文字颜色。不设置时仍跟随字体颜色与引号对白颜色。</div>
+          </details>
+        </div>
+        <div class="setting-card">
+          <div class="setting-group">
+            <div class="setting-label"><span>阅读背景</span><span id="bgFileStatus" class="setting-tip">主题底色</span></div>
+            <div class="inline-tools">
+              <button id="bgUploadBtn" class="plain-btn" type="button">选择背景图片…</button>
+              <button id="bgRemoveBtn" class="plain-btn quiet" type="button" hidden>恢复主题底色</button>
+            </div>
+            <input id="bgFileInput" type="file" accept="image/*" hidden>
+            <div id="bgStrengthGroup" class="setting-subgroup" hidden>
+              <div class="setting-label"><span>背景显露</span><span id="bgStrengthVal" class="setting-val">45%</span></div>
+              <input id="bgStrengthRange" class="range" type="range" min="10" max="100" step="5" value="45">
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="settingsPaneGesture" class="setting-pane" role="tabpanel" aria-labelledby="settingsTabGesture" data-setting-pane="gesture" hidden>
+        <div class="setting-card">
+          <div class="setting-group">
+            <div class="setting-label"><span>快捷手势</span><span class="setting-tip">点四边执行动作</span></div>
+            <div class="gesture-grid" id="tapZoneGrid">
+              <label>左侧<select id="tapLeftSelect" data-zone="left"></select></label>
+              <label>右侧<select id="tapRightSelect" data-zone="right"></select></label>
+              <label>上方<select id="tapTopSelect" data-zone="top"></select></label>
+              <label>下方<select id="tapBottomSelect" data-zone="bottom"></select></label>
+              <label class="gesture-wide">下滑<select id="swipeDownSelect" data-swipe="down"></select></label>
+            </div>
+            <div class="inline-tools">
+              <button id="tapSwapBtn" class="plain-btn" type="button">左右方向互换</button>
+              <button id="tapDisableBtn" class="plain-btn quiet" type="button">关闭四边点击</button>
+            </div>
+          </div>
+        </div>
+        <div class="setting-card">
+          <div class="toggle-row toggle-stack">
+            <label class="toggle-line"><input id="volumeKeysToggle" type="checkbox"><span>音量键翻页（音量− 下一页 / 音量＋ 上一页，仅 APK）</span></label>
+            <label class="toggle-line"><input id="keepScreenOnToggle" type="checkbox"><span>阅读时保持亮屏</span></label>
+          </div>
+        </div>
+        <details class="setting-help">
+          <summary>说明</summary>
+          <p class="setting-hint">点四边执行所选动作；下滑默认添加或取消书签；轻触屏幕中央固定显示或收起上下栏。</p>
+        </details>
+      </section>
     </div>
 
-    <div class="setting-group">
-      <div class="setting-label"><span>折叠与版本样式</span><span class="setting-tip">用户消息折叠条 / 版本切换标记</span></div>
-      <div class="inline-tools">
-        <button id="markStyleOpenBtn" class="plain-btn" type="button">自定义样式…</button>
-      </div>
+    <div class="settings-foot">
+      <button id="resetSettings" class="btn text reset-btn" type="button">恢复默认设置</button>
     </div>
-
-    <div class="setting-group">
-      <div class="setting-label"><span>用户消息样式</span><span id="meStyleSummary" class="setting-tip">跟随字体 / 引号颜色</span></div>
-      <div class="inline-tools">
-        <button id="meStyleOpenBtn" class="plain-btn" type="button">自定义样式…</button>
-      </div>
-    <div class="setting-hint">单独调整「用户」的消息：强调色（名字 / 圆点）、左边线（颜色 / 粗细 / 线型）、底色与不透明度、文字颜色。不设置时仍跟随字体颜色与引号对白颜色。</div>
-    </div>
-
-    <div class="setting-group">
-      <div class="setting-label"><span>阅读背景</span><span id="bgFileStatus" class="setting-tip">主题底色</span></div>
-      <div class="inline-tools">
-        <button id="bgUploadBtn" class="plain-btn" type="button">选择背景图片…</button>
-        <button id="bgRemoveBtn" class="plain-btn quiet" type="button" hidden>恢复主题底色</button>
-      </div>
-      <input id="bgFileInput" type="file" accept="image/*" hidden>
-      <div id="bgStrengthGroup" class="setting-subgroup" hidden>
-        <div class="setting-label"><span>背景显露</span><span id="bgStrengthVal" class="setting-val">45%</span></div>
-        <input id="bgStrengthRange" class="range" type="range" min="10" max="100" step="5" value="45">
-      </div>
-    </div>
-
-      </div>
-    </details>
-
-    <details class="setting-section" data-setting-section="gesture">
-      <summary class="setting-section-head">
-        <span class="setting-section-title">手势与亮屏</span>
-        <span class="setting-section-meta">四边 · 下滑 · 音量键 · 亮屏</span>
-        <span class="setting-section-chev" aria-hidden="true">›</span>
-      </summary>
-      <div class="setting-section-body">
-    <div class="setting-group">
-      <div class="setting-label"><span>快捷手势</span><span class="setting-tip">点四边执行动作，点中央开关上下栏</span></div>
-      <div class="gesture-grid" id="tapZoneGrid">
-        <label>左侧<select id="tapLeftSelect" data-zone="left"></select></label>
-        <label>右侧<select id="tapRightSelect" data-zone="right"></select></label>
-        <label>上方<select id="tapTopSelect" data-zone="top"></select></label>
-        <label>下方<select id="tapBottomSelect" data-zone="bottom"></select></label>
-        <label class="gesture-wide">下滑<select id="swipeDownSelect" data-swipe="down"></select></label>
-      </div>
-      <div class="inline-tools">
-        <button id="tapSwapBtn" class="plain-btn" type="button">左右方向互换</button>
-        <button id="tapDisableBtn" class="plain-btn quiet" type="button">关闭四边点击</button>
-      </div>
-      <div class="toggle-row">
-        <label class="toggle-line"><input id="volumeKeysToggle" type="checkbox"><span>音量键翻页（音量− 下一页 / 音量＋ 上一页，仅 APK）</span></label>
-        <label class="toggle-line"><input id="keepScreenOnToggle" type="checkbox"><span>阅读时保持亮屏</span></label>
-      </div>
-      <p class="setting-hint">点四边执行所选动作；下滑默认添加或取消书签；轻触屏幕中央固定显示或收起上下栏。</p>
-    </div>
-      </div>
-    </details>
-
-    <button id="resetSettings" class="btn text reset-btn" type="button">恢复默认设置</button>
   </section>
 
   <div id="markStyleMask" class="mask" hidden></div>
