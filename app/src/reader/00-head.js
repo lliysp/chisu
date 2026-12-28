@@ -2,6 +2,7 @@
 (() => {
     'use strict';
 
+    const APP_VERSION = '__SRBOOK_VERSION__';
     const $ = id => document.getElementById(id);
     const DB_NAME = 'srbook-reader';
     const DB_VER = 3;

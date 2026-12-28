@@ -23,6 +23,7 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.Toast;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -34,8 +35,9 @@ import java.util.Map;
 import org.json.JSONObject;
 
 /**
- * 尺素（srBook Reader）—— 一个纯离线的 WebView 壳。
- * 资源全部来自 APK 内置 assets/（reader.html、reader.css、reader.js、seed.js、st-import.js）；不申请 INTERNET 权限，也不访问网络。
+ * 尺素（srBook Reader）—— 一个本地优先的 WebView 壳。
+ * 资源全部来自 APK 内置 assets/（reader.html、reader.css、reader.js、seed.js、st-import.js）。默认离线；
+ * 只有用户在 App 里主动点「检查更新」时才访问 GitHub Releases API，没有后台网络请求。
  * 用 https://srbook.local/ 这个虚拟源承载页面，保证 localStorage / IndexedDB 有稳定源。
  */
 public class MainActivity extends Activity {
@@ -242,6 +244,24 @@ public class MainActivity extends Activity {
                 saveOut = null;
                 saveError = "";
             }
+        }
+
+        /** 只允许打开尺素自己的 GitHub Releases 页面，其余 URL 一律忽略。 */
+        @JavascriptInterface
+        public void openUrl(final String url) {
+            if (url == null || !url.startsWith("https://github.com/lliysp/chisu/releases")) return;
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                        intent.addCategory(Intent.CATEGORY_BROWSABLE);
+                        startActivity(intent);
+                    } catch (Exception e) {
+                        Toast.makeText(MainActivity.this, "没有找到可用的浏览器", Toast.LENGTH_SHORT).show();
+                    }
+                }
+            });
         }
     }
 

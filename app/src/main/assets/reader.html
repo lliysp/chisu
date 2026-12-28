@@ -39,6 +39,7 @@
       <button id="shelfMenuSortBtn" class="shelf-popmenu-item" type="button" role="menuitem">排序</button>
       <button id="shelfMenuNewGroupBtn" class="shelf-popmenu-item" type="button" role="menuitem">新建分组</button>
       <button id="shelfMenuManageBtn" class="shelf-popmenu-item" type="button" role="menuitem">批量管理</button>
+      <button id="shelfMenuUpdateBtn" class="shelf-popmenu-item" type="button" role="menuitem">检查更新</button>
     </nav>
     <div id="shelfSearchPanel" class="shelf-search-panel" hidden>
       <input id="shelfSearchInput" class="shelf-search-input" type="search" placeholder="搜索书名或作者…" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="搜索书名或作者">
@@ -65,11 +66,10 @@
     <div id="readerTopChrome" class="reader-chrome reader-top-chrome">
       <header class="reader-top">
         <button id="backBtn" class="rt-btn back" type="button" aria-label="返回书架"><span class="chev" aria-hidden="true">←</span><span class="rt-back-label">返回书架</span></button>
-        <div class="rt-title-wrap" hidden aria-hidden="true">
+        <div class="rt-title-wrap">
           <div id="readerBookTitle" class="rt-title">书名</div>
           <div id="readerChapterMini" class="rt-sub"></div>
         </div>
-        <span class="rt-spacer" aria-hidden="true"></span>
         <button id="versionTopBtn" class="rt-btn version-top" type="button" hidden>版本</button>
         <button id="menuTopBtn" class="rt-btn menu-top" type="button" aria-label="更多操作" aria-haspopup="menu" aria-expanded="false">⋯</button>
         <button id="bookmarkTopBtn" class="rt-btn bookmark" type="button" aria-label="添加书签" aria-pressed="false" hidden>
@@ -593,7 +593,8 @@
     <button id="profileRenderRulesBtn" class="profile-row-btn" type="button"><span>自定义渲染规则（正则 JSON）</span><span aria-hidden="true">›</span></button>
     <button id="profileChapterTitleRuleBtn" class="profile-row-btn" type="button"><span>章节名提取正则</span><span aria-hidden="true">›</span></button>
     <button id="profileBackupBtn" class="profile-row-btn" type="button"><span>备份与恢复</span><span aria-hidden="true">›</span></button>
-    <div class="setting-hint">头像和昵称只保存在这台手机本地。选择头像后立即保存；昵称点「保存」生效。</div>
+    <button id="profileUpdateBtn" class="profile-row-btn" type="button"><span>检查更新</span><span id="profileUpdateVersion" class="profile-row-note"></span><span aria-hidden="true">›</span></button>
+    <div class="setting-hint">头像和昵称只保存在这台手机本地。选择头像后立即保存；昵称点「保存」生效。检查更新时才会访问 GitHub。</div>
     <div class="sheet-actions">
       <span class="sheet-actions-spacer"></span>
       <button id="profileCancelBtn" class="plain-btn" type="button">取消</button>

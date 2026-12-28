@@ -1769,6 +1769,7 @@ body.managing .book-item-menu { display: none !important; }
 .profile-name-input { margin: 6px 0 8px; }
 .profile-row-btn { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 12px 0; border: 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); border-radius: 0; background: none; color: var(--fg); font-family: var(--ui); font-size: 13px; text-align: left; }
 .profile-row-btn span:last-child { color: var(--fg-faint); font-size: 19px; line-height: 1; }
+.profile-row-btn .profile-row-note { margin-left: auto; margin-right: 8px; color: var(--fg-faint); font-family: var(--ui); font-size: 11.5px; letter-spacing: .02em; }
 .profile-row-btn:active { color: var(--accent); }
 #profileSheet .setting-hint { margin-top: 10px; }
 .sort-options { display: flex; flex-direction: column; margin-top: 6px; }
@@ -1890,4 +1891,55 @@ html[data-theme="dark"] .plain-btn.is-danger { color: #f09583; }
     font-weight: 600;
     line-height: 1.35;
     letter-spacing: .16em;
+}
+
+/* ═══════════════════════════ v1.4.0 阅读页精修 ═══════════════════════════ */
+.chapter-title {
+    line-height: 1.42;
+    letter-spacing: .035em;
+    text-wrap: balance;
+}
+.chapter-article p { text-wrap: pretty; }
+
+.reader-chrome {
+    background: color-mix(in srgb, var(--bg) 92%, transparent);
+    -webkit-backdrop-filter: blur(18px) saturate(1.08);
+    backdrop-filter: blur(18px) saturate(1.08);
+}
+.reader-top-chrome {
+    border-bottom: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
+}
+.reader-bottom-chrome {
+    border-top: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
+    box-shadow: 0 -10px 22px rgba(0, 0, 0, .035);
+    padding-top: 8px;
+    padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+}
+.reader-top {
+    min-height: calc(56px + env(safe-area-inset-top, 0px));
+    padding-bottom: 9px;
+}
+.rt-title-wrap { padding: 0 6px; }
+.rt-title {
+    font-family: var(--serif);
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: .02em;
+}
+.rt-sub { margin-top: 2px; letter-spacing: .02em; }
+
+.rt-btn,
+.chrome-btn {
+    border-radius: 999px;
+    transition: color .15s ease, background-color .15s ease, opacity .15s ease;
+}
+.rt-btn:active {
+    opacity: 1;
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
+    color: var(--accent);
+}
+.chrome-btn:active {
+    opacity: 1;
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+    color: var(--accent);
 }

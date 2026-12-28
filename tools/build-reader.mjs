@@ -17,6 +17,7 @@ import { fileURLToPath } from 'node:url';
 const PROJECT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SRC = path.join(PROJECT, 'app', 'src', 'reader');
 const OUT = path.join(PROJECT, 'app', 'src', 'main', 'assets', 'reader.js');
+const APP_VERSION = fs.readFileSync(path.join(PROJECT, 'VERSION'), 'utf8').trim();
 
 const files = fs.readdirSync(SRC).filter(f => f.endsWith('.js')).sort();
 if (!files.length) throw new Error('找不到分段源码：' + SRC);
@@ -36,6 +37,8 @@ for (const f of files) {
     out += text;
     if (!out.endsWith('\n')) out += '\n';
 }
+if (!out.includes("'__SRBOOK_VERSION__'")) throw new Error('00-head.js 缺少版本占位符');
+out = out.replace("'__SRBOOK_VERSION__'", JSON.stringify(APP_VERSION));
 if (process.argv.includes('--check')) {
     const current = fs.existsSync(OUT) ? fs.readFileSync(OUT, 'utf8') : '';
     if (current !== out) {
