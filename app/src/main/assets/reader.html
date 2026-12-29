@@ -764,29 +764,81 @@
   <div id="backupMask" class="mask" hidden></div>
   <section id="backupSheet" class="sheet backup-sheet" hidden aria-label="备份与恢复">
     <div class="sheet-grab" aria-hidden="true"></div>
-    <div class="sheet-head">
-      <h3>备份与恢复</h3>
-      <button id="backupClose" class="icon-btn" type="button" aria-label="关闭备份与恢复">×</button>
+    <div class="sheet-head settings-head">
+      <div class="settings-head-copy">
+        <h3>备份与恢复</h3>
+        <p class="settings-lead">把整座书架装进一个文件，换手机或清数据前留一份。</p>
+      </div>
+      <button id="backupClose" class="icon-btn settings-close" type="button" aria-label="关闭备份与恢复">×</button>
     </div>
-    <div class="setting-hint">书、进度、书签、划线备注、设置和导入规则都只存在这台手机本地。卸载应用、清除数据或换手机前，先导出一份备份。</div>
-    <div id="storageUsageText" class="storage-usage">正在统计本地占用…</div>
-    <label class="toggle-line backup-include-assets"><input id="backupIncludeAssets" type="checkbox" checked><span>同时备份自定义字体、背景、头像和封面（文件更大）</span></label>
-    <div id="backupSummary" class="backup-summary"></div>
-    <button id="backupExportBtn" class="btn primary backup-btn" type="button">导出全部备份</button>
-    <button id="backupRestoreBtn" class="plain-btn backup-btn" type="button">从备份文件恢复…</button>
-    <input id="backupRestoreFile" type="file" accept=".json,.chisu,application/json" hidden>
-    <div id="backupRestorePreview" class="backup-restore-preview" hidden>
-      <div id="backupRestoreSummary" class="backup-summary"></div>
-      <div class="sheet-actions">
-        <span class="sheet-actions-spacer"></span>
-        <button id="backupRestoreCancel" class="plain-btn" type="button">取消</button>
-        <button id="backupRestoreConfirm" class="plain-btn primary" type="button">确认恢复</button>
+    <div class="backup-body">
+      <div class="backup-card backup-usage-card">
+        <div class="backup-card-label">本机占用</div>
+        <div id="backupUsageMain" class="backup-usage-main">正在统计本地占用…</div>
+        <div id="backupUsageDetail" class="backup-usage-detail"></div>
+        <details class="setting-help">
+          <summary>空间明细</summary>
+          <div id="storageUsageText" class="setting-hint">正在统计本地占用…</div>
+        </details>
+      </div>
+      <div class="backup-card">
+        <div class="backup-card-title">导出备份</div>
+        <p class="backup-desc">把书籍、阅读进度、书签、划线备注、设置和导入规则打包成一个文件。</p>
+        <label class="toggle-line backup-include-assets"><input id="backupIncludeAssets" type="checkbox" checked><span>同时备份自定义字体、背景、头像和封面（文件更大）</span></label>
+        <div id="backupSummary" class="backup-summary"></div>
+        <button id="backupExportBtn" class="btn primary backup-btn backup-export-btn" type="button">导出全部备份</button>
+      </div>
+      <div class="backup-card">
+        <div class="backup-card-title">从备份恢复</div>
+        <p class="backup-desc">选一个之前导出的备份文件。会覆盖备份里同名的书和设置，备份里没有的现有书会保留；恢复完成后页面会重新载入。</p>
+        <button id="backupRestoreBtn" class="plain-btn backup-btn backup-restore-btn" type="button">选择备份文件…</button>
+        <input id="backupRestoreFile" type="file" accept=".json,.chisu,application/json" hidden>
+        <div id="backupRestorePreview" class="backup-restore-preview" hidden>
+          <div class="backup-restore-title">读取到的备份</div>
+          <div id="backupRestoreSummary" class="backup-summary"></div>
+          <div class="sheet-actions">
+            <span class="sheet-actions-spacer"></span>
+            <button id="backupRestoreCancel" class="plain-btn" type="button">取消</button>
+            <button id="backupRestoreConfirm" class="plain-btn primary" type="button">确认恢复</button>
+          </div>
+        </div>
       </div>
     </div>
-    <div class="setting-hint">恢复会覆盖备份里同名的书和设置，备份里没有的现有书会保留。恢复完成后页面会重新载入。</div>
-    <div class="sheet-actions">
-      <span class="sheet-actions-spacer"></span>
-      <button id="backupDoneBtn" class="plain-btn" type="button">关闭</button>
+    <div class="backup-foot">
+      <button id="backupDoneBtn" class="plain-btn backup-done-btn" type="button">关闭</button>
+    </div>
+  </section>
+
+  <div id="importMask" class="mask" hidden></div>
+  <section id="importSheet" class="sheet import-sheet" hidden aria-label="导入书">
+    <div class="sheet-grab" aria-hidden="true"></div>
+    <div class="sheet-head settings-head">
+      <div class="settings-head-copy">
+        <h3>导入书</h3>
+        <p class="settings-lead">把聊天的回声，装订成一本书。</p>
+      </div>
+      <button id="importClose" class="icon-btn settings-close" type="button" aria-label="关闭导入">×</button>
+    </div>
+    <div class="import-body">
+      <button id="importPickBtn" class="import-pick" type="button">
+        <span class="import-pick-mark" aria-hidden="true">＋</span>
+        <span class="import-pick-copy">
+          <span id="importPickTitle" class="import-pick-title">选择聊天文件</span>
+          <span class="import-pick-sub">酒馆导出的 .jsonl，或尺素单书备份 .srbook / .json</span>
+        </span>
+      </button>
+      <p class="import-privacy">只在这台手机本地读取，不上传。</p>
+      <div id="importPreview" class="import-preview" hidden>
+        <div class="import-preview-head">
+          <span>待导入</span>
+          <span id="importPreviewCount" class="import-preview-count"></span>
+        </div>
+        <ul id="importPreviewList" class="import-preview-list"></ul>
+      </div>
+    </div>
+    <div class="import-foot">
+      <button id="importCancelBtn" class="plain-btn" type="button">取消</button>
+      <button id="importConfirmBtn" class="btn primary import-confirm-btn" type="button" hidden disabled>导入</button>
     </div>
   </section>
 

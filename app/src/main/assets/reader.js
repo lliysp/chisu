@@ -5,7 +5,7 @@
 (() => {
     'use strict';
 
-    const APP_VERSION = "1.7.0";
+    const APP_VERSION = "1.8.0";
     const $ = id => document.getElementById(id);
     const DB_NAME = 'srbook-reader';
     const DB_VER = 3;
@@ -2471,9 +2471,8 @@
         }
     }
     function bindShelf() {
-        const openImport = () => { closeShelfMenu(); $('fileInput').click(); };
-        $('shelfMenuImportBtn').addEventListener('click', openImport);
-        $('emptyImportBtn').addEventListener('click', openImport);
+        $('shelfMenuImportBtn').addEventListener('click', openImportSheet);
+        $('emptyImportBtn').addEventListener('click', openImportSheet);
         const toggleManage = () => {
             state.manageMode = !state.manageMode;
             state.manageSelected.clear();
@@ -2657,31 +2656,6 @@
         document.addEventListener('click', e => {
             if (!e.target.closest?.('.book-item-menu, .book-menu-btn')) closeShelfMenus();
             if (!e.target.closest?.('#shelfMenu, #shelfMenuBtn')) closeShelfMenu();
-        });
-        $('fileInput').addEventListener('change', async e => {
-            const files = Array.from(e.target.files || []);
-            e.target.value = '';
-            if (!files.length) return;
-            let result = null;
-            try {
-                setImportOverlay('准备导入…', 0);
-                await nextFrame();
-                result = await importFilesWithProgress(files);
-            } catch (err) {
-                console.warn('导入流程失败', err);
-                toast('导入过程出错：' + ((err && err.message) || '请重试'), 3200);
-            } finally {
-                hideImportOverlay();
-            }
-            await refreshShelf();
-            if (!result) return;
-            const summaryText = importResultSummaryText(result);
-            if (result.failed.length) {
-                showImportReport(summaryText, result.failed);
-                toast(`有 ${result.failed.length} 个文件没导入，详情已列出`, 3600);
-            } else if (result.added || result.updated) {
-                toast(summaryText, 3200);
-            }
         });
         $('coverFileInput').addEventListener('change', async e => {
             const file = (e.target.files || [])[0] || null;
@@ -3133,14 +3107,20 @@
     }
     async function refreshBackupSheet() {
         if (!$('storageUsageText')) return;
+        $('backupUsageMain').textContent = '正在统计本地占用…';
+        $('backupUsageDetail').textContent = '';
         $('storageUsageText').textContent = '正在统计本地占用…';
         try {
             const u = await getStorageUsage();
             if (!$('storageUsageText')) return;
             $('storageUsageText').textContent = storageUsageText(u);
-            $('backupSummary').textContent = `准备导出：${u.bookCount} 本书 · 约 ${formatCount(u.chars)} 字 · ${u.assetsCount} 个素材（${formatBytes(u.assetBytes)}）`;
+            $('backupUsageMain').textContent = `已用约 ${formatBytes(u.usage)}`;
+            $('backupUsageDetail').textContent = `${u.bookCount} 本书 · 约 ${formatCount(u.chars)}字 · ${u.assetsCount} 个素材（${formatBytes(u.assetBytes)}）`;
+            $('backupSummary').textContent = `准备导出：${u.bookCount} 本书 · 约 ${formatCount(u.chars)}字 · ${u.assetsCount} 个素材（${formatBytes(u.assetBytes)}）`;
         } catch (e) {
             $('storageUsageText').textContent = '无法统计本地占用';
+            $('backupUsageMain').textContent = '无法统计本地占用';
+            $('backupUsageDetail').textContent = '';
         }
     }
     function openBackupSheet() {
@@ -3537,6 +3517,15 @@
         $('importReportClose').addEventListener('click', hideImportReport);
         $('importReportDoneBtn').addEventListener('click', hideImportReport);
         $('importReportMask').addEventListener('click', hideImportReport);
+        $('importClose').addEventListener('click', closeImportSheet);
+        $('importCancelBtn').addEventListener('click', closeImportSheet);
+        $('importMask').addEventListener('click', closeImportSheet);
+        $('importPickBtn').addEventListener('click', () => {
+            $('fileInput').value = '';
+            $('fileInput').click();
+        });
+        $('fileInput').addEventListener('change', e => { void handleImportFilePick(e); });
+        $('importConfirmBtn').addEventListener('click', () => { void confirmImportPreview(); });
     }
     async function importFilesWithProgress(files) {
         const total = files.length;
@@ -3587,6 +3576,169 @@
         if (keptText) bits.push(`已保留 ${keptText}`);
         if (!result.failed.length) return '导入成功：' + bits.join('，');
         return bits.length ? `成功：${bits.join('，')}；失败 ${result.failed.length} 个文件` : `有 ${result.failed.length} 个文件未能导入`;
+    }
+
+    /* ── 导入页：先选文件、看预览，再确认导入 ── */
+    let importPreviewToken = 0;
+    let pendingImportEntries = [];
+
+    function openImportSheet() {
+        closeShelfMenu();
+        importPreviewToken += 1;
+        pendingImportEntries = [];
+        $('importPreview').hidden = true;
+        $('importPreviewList').replaceChildren();
+        $('importPreviewCount').textContent = '';
+        $('importPickTitle').textContent = '选择聊天文件';
+        $('importConfirmBtn').hidden = true;
+        $('importConfirmBtn').disabled = true;
+        $('importConfirmBtn').textContent = '导入';
+        $('fileInput').value = '';
+        $('importMask').hidden = false;
+        $('importSheet').hidden = false;
+    }
+    function closeImportSheet() {
+        $('importMask').hidden = true;
+        $('importSheet').hidden = true;
+        importPreviewToken += 1;
+        pendingImportEntries = [];
+    }
+    function importFilePreview(text, name) {
+        let whole = null;
+        try { whole = JSON.parse(text); } catch (e) { /* JSONL */ }
+        if (whole && typeof whole === 'object' && whole.format === 'srbook-export') {
+            const book = whole.book;
+            if (!book || typeof book !== 'object') throw new Error('单书备份里缺少书籍内容');
+            const chapters = Array.isArray(book.chapters) ? book.chapters : [];
+            return {
+                kind: 'srbook',
+                label: '单书备份',
+                title: String(book.title || '未命名').trim() || '未命名',
+                chapters: chapters.length,
+                chars: bookChaptersChars(chapters, book),
+                hasProgress: Boolean(whole.progress),
+            };
+        }
+        const directBook = Boolean(whole && typeof whole === 'object' && !Array.isArray(whole) && whole.format === 'srbook-novel');
+        if (!window.SrBookChatImport?.parseImportText) throw new Error('导入模块没有加载');
+        const raw = window.SrBookChatImport.parseImportText(text, name, { statusPatterns: getStatusFilterPatterns() });
+        const book = normalizeBook(raw, name.replace(/\.(jsonl|srbook|json)$/i, ''));
+        return {
+            kind: directBook ? 'book' : 'chat',
+            label: directBook ? '书文件' : '聊天记录',
+            title: String(book.title || '未命名').trim() || '未命名',
+            chapters: book.chapters.length,
+            chars: bookChaptersChars(book.chapters, book),
+        };
+    }
+    function renderImportPreview(token) {
+        if (token !== importPreviewToken) return;
+        const list = $('importPreviewList');
+        list.replaceChildren();
+        const entries = pendingImportEntries;
+        const ok = entries.filter(entry => entry.status === 'ok');
+        const busy = entries.some(entry => entry.status === 'pending');
+        $('importPreview').hidden = entries.length === 0;
+        $('importPreviewCount').textContent = entries.length
+            ? `${ok.length} 个可导入${entries.length - ok.length ? ` · ${entries.length - ok.length} 个无法读取` : ''}`
+            : '';
+        $('importPickTitle').textContent = entries.length ? '重新选择文件' : '选择聊天文件';
+        const confirm = $('importConfirmBtn');
+        confirm.hidden = entries.length === 0;
+        confirm.disabled = busy || ok.length === 0;
+        confirm.textContent = ok.length ? `导入 ${ok.length} 个文件` : '导入';
+        for (const entry of entries) {
+            const li = document.createElement('li');
+            li.className = `import-preview-item is-${entry.status}`;
+            const icon = document.createElement('span');
+            icon.className = 'import-preview-icon';
+            icon.setAttribute('aria-hidden', 'true');
+            icon.textContent = entry.status === 'error' ? '!' : entry.status === 'pending' ? '…' : (entry.info.kind === 'srbook' || entry.info.kind === 'book') ? '书' : '聊';
+            const copy = document.createElement('span');
+            copy.className = 'import-preview-copy';
+            const title = document.createElement('span');
+            title.className = 'import-preview-title';
+            const meta = document.createElement('span');
+            meta.className = 'import-preview-meta';
+            const fileName = document.createElement('span');
+            fileName.className = 'import-preview-name';
+            fileName.textContent = `${entry.file.name || '未命名文件'} · ${formatBytes(entry.file.size || 0)}`;
+            if (entry.status === 'ok') {
+                title.textContent = entry.info.title;
+                const info = entry.info;
+                meta.textContent = `${info.label} · ${info.chapters} 章 · 约 ${formatCount(info.chars)}字${info.hasProgress ? ' · 含阅读进度' : ''}`;
+            } else if (entry.status === 'error') {
+                title.textContent = entry.file.name || '未命名文件';
+                meta.textContent = `无法导入：${entry.error}`;
+            } else {
+                title.textContent = '正在读取…';
+                meta.textContent = '稍等，正在识别文件';
+            }
+            copy.append(title, meta, fileName);
+            const badge = document.createElement('span');
+            badge.className = 'import-preview-badge';
+            badge.textContent = entry.status === 'ok' ? '可导入' : entry.status === 'error' ? '无法导入' : '';
+            li.append(icon, copy, badge);
+            list.appendChild(li);
+        }
+    }
+    async function previewImportFiles(files) {
+        const token = ++importPreviewToken;
+        pendingImportEntries = files.map(file => ({ file, status: 'pending' }));
+        $('importPreview').hidden = false;
+        renderImportPreview(token);
+        for (let i = 0; i < files.length; i += 1) {
+            if (token !== importPreviewToken) return;
+            try {
+                const text = await readFileText(files[i]);
+                if (token !== importPreviewToken) return;
+                pendingImportEntries[i] = { file: files[i], status: 'ok', info: importFilePreview(text, files[i].name || `文件 ${i + 1}`) };
+            } catch (err) {
+                if (token !== importPreviewToken) return;
+                pendingImportEntries[i] = { file: files[i], status: 'error', error: (err && err.message) || '不是有效的聊天文件' };
+            }
+            renderImportPreview(token);
+            await nextFrame();
+        }
+    }
+    async function handleImportFilePick(e) {
+        const files = Array.from(e.target.files || []);
+        e.target.value = '';
+        if (!files.length) return;
+        $('importMask').hidden = false;
+        $('importSheet').hidden = false;
+        await previewImportFiles(files);
+    }
+    async function confirmImportPreview() {
+        if ($('importConfirmBtn').disabled) return;
+        const files = pendingImportEntries.filter(entry => entry.status === 'ok').map(entry => entry.file);
+        if (!files.length) return;
+        const btn = $('importConfirmBtn');
+        btn.disabled = true;
+        let result = null;
+        try {
+            setImportOverlay('准备导入…', 0);
+            await nextFrame();
+            result = await importFilesWithProgress(files);
+        } catch (err) {
+            console.warn('导入流程失败', err);
+            toast('导入过程出错：' + ((err && err.message) || '请重试'), 3200);
+        } finally {
+            hideImportOverlay();
+        }
+        if (!result) {
+            if (!$('importSheet').hidden) btn.disabled = false;
+            return;
+        }
+        await refreshShelf();
+        closeImportSheet();
+        const summaryText = importResultSummaryText(result);
+        if (result.failed.length) {
+            showImportReport(summaryText, result.failed);
+            toast(`有 ${result.failed.length} 个文件没导入，详情已列出`, 3600);
+        } else if (result.added || result.updated) {
+            toast(summaryText, 3200);
+        }
     }
     function normalizeCardData(raw) {
         if (!raw || typeof raw !== 'object' || !['weibo', 'moments', 'chat', 'groupchat', 'forum'].includes(raw.type)) return null;
@@ -6546,7 +6698,8 @@
         list.replaceChildren();
         const frag = document.createDocumentFragment();
         book.chapters.forEach((ch, i) => {
-            const li = document.createElement('li');
+            const row = document.createElement('li');
+            row.className = 'toc-row';
             const btn = document.createElement('button');
             btn.type = 'button';
             const isSelected = state.mergeMode && state.mergeSelected.has(i);
@@ -6566,17 +6719,26 @@
             idx.textContent = String(getChapterDisplayNo(ch, i)).padStart(2, '0');
             const tt = document.createElement('span');
             tt.className = 'tt';
-        tt.textContent = getChapterTitle(ch, i);
-            btn.append(idx, tt);
-            if (chapterHasMultipleVersions(ch)) {
-                const hint = document.createElement('span');
-                hint.className = 'toc-version-hint';
-                hint.textContent = '多版本';
-                hint.title = '这一章有可切换的消息版本';
-                btn.appendChild(hint);
-            }
-            li.appendChild(btn);
-            frag.appendChild(li);
+            tt.textContent = getChapterTitle(ch, i);
+            const copy = document.createElement('span');
+            copy.className = 'toc-item-copy';
+            const meta = document.createElement('span');
+            meta.className = 'toc-meta';
+            const chars = bookChaptersChars([ch]);
+            meta.textContent = `${formatCount(chars)}字` + (chapterHasMultipleVersions(ch) ? ' · 多版本' : '');
+            copy.append(tt, meta);
+            btn.append(idx, copy);
+            row.appendChild(btn);
+            const deleteBtn = document.createElement('button');
+            deleteBtn.type = 'button';
+            deleteBtn.className = 'toc-delete-btn';
+            deleteBtn.dataset.tocDelete = String(i);
+            deleteBtn.textContent = '删除';
+            deleteBtn.title = '删除本章';
+            deleteBtn.setAttribute('aria-label', `删除章节：${getChapterTitle(ch, i)}`);
+            deleteBtn.hidden = state.mergeMode || book.chapters.length <= 1;
+            row.appendChild(deleteBtn);
+            frag.appendChild(row);
         });
         list.appendChild(frag);
         renderTocBookmarks();
@@ -6815,6 +6977,17 @@
             e.stopPropagation();
         }, true);
         $('tocList').addEventListener('click', e => {
+            const deleteBtn = e.target.closest?.('.toc-delete-btn');
+            if (deleteBtn) {
+                e.preventDefault();
+                e.stopPropagation();
+                if (state.mergeMode || !state.book) return;
+                const idx = Number(deleteBtn.dataset.tocDelete);
+                if (!Number.isInteger(idx) || !state.book.chapters[idx]) return;
+                closeToc();
+                openChapterDeleteSheet(idx);
+                return;
+            }
             const btn = e.target.closest('.toc-item');
             if (!btn || !state.book) return;
             const idx = Number(btn.dataset.chapter);
@@ -7032,6 +7205,7 @@
 
     // Android 返回键：返回 '1' 表示页面自己处理了
     window.__readerBack = function () {
+        if (!$('importSheet').hidden) { closeImportSheet(); return '1'; }
         if (!$('importReportSheet').hidden) { hideImportReport(); return '1'; }
         if (!$('backupSheet').hidden) { closeBackupSheet(); return '1'; }
         if (!$('filterSheet').hidden) { closeFilterSheet(); return '1'; }

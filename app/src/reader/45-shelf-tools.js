@@ -682,9 +682,8 @@
         }
     }
     function bindShelf() {
-        const openImport = () => { closeShelfMenu(); $('fileInput').click(); };
-        $('shelfMenuImportBtn').addEventListener('click', openImport);
-        $('emptyImportBtn').addEventListener('click', openImport);
+        $('shelfMenuImportBtn').addEventListener('click', openImportSheet);
+        $('emptyImportBtn').addEventListener('click', openImportSheet);
         const toggleManage = () => {
             state.manageMode = !state.manageMode;
             state.manageSelected.clear();
@@ -868,31 +867,6 @@
         document.addEventListener('click', e => {
             if (!e.target.closest?.('.book-item-menu, .book-menu-btn')) closeShelfMenus();
             if (!e.target.closest?.('#shelfMenu, #shelfMenuBtn')) closeShelfMenu();
-        });
-        $('fileInput').addEventListener('change', async e => {
-            const files = Array.from(e.target.files || []);
-            e.target.value = '';
-            if (!files.length) return;
-            let result = null;
-            try {
-                setImportOverlay('准备导入…', 0);
-                await nextFrame();
-                result = await importFilesWithProgress(files);
-            } catch (err) {
-                console.warn('导入流程失败', err);
-                toast('导入过程出错：' + ((err && err.message) || '请重试'), 3200);
-            } finally {
-                hideImportOverlay();
-            }
-            await refreshShelf();
-            if (!result) return;
-            const summaryText = importResultSummaryText(result);
-            if (result.failed.length) {
-                showImportReport(summaryText, result.failed);
-                toast(`有 ${result.failed.length} 个文件没导入，详情已列出`, 3600);
-            } else if (result.added || result.updated) {
-                toast(summaryText, 3200);
-            }
         });
         $('coverFileInput').addEventListener('change', async e => {
             const file = (e.target.files || [])[0] || null;

@@ -243,14 +243,20 @@
     }
     async function refreshBackupSheet() {
         if (!$('storageUsageText')) return;
+        $('backupUsageMain').textContent = '正在统计本地占用…';
+        $('backupUsageDetail').textContent = '';
         $('storageUsageText').textContent = '正在统计本地占用…';
         try {
             const u = await getStorageUsage();
             if (!$('storageUsageText')) return;
             $('storageUsageText').textContent = storageUsageText(u);
-            $('backupSummary').textContent = `准备导出：${u.bookCount} 本书 · 约 ${formatCount(u.chars)} 字 · ${u.assetsCount} 个素材（${formatBytes(u.assetBytes)}）`;
+            $('backupUsageMain').textContent = `已用约 ${formatBytes(u.usage)}`;
+            $('backupUsageDetail').textContent = `${u.bookCount} 本书 · 约 ${formatCount(u.chars)}字 · ${u.assetsCount} 个素材（${formatBytes(u.assetBytes)}）`;
+            $('backupSummary').textContent = `准备导出：${u.bookCount} 本书 · 约 ${formatCount(u.chars)}字 · ${u.assetsCount} 个素材（${formatBytes(u.assetBytes)}）`;
         } catch (e) {
             $('storageUsageText').textContent = '无法统计本地占用';
+            $('backupUsageMain').textContent = '无法统计本地占用';
+            $('backupUsageDetail').textContent = '';
         }
     }
     function openBackupSheet() {

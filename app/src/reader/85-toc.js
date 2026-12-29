@@ -115,7 +115,8 @@
         list.replaceChildren();
         const frag = document.createDocumentFragment();
         book.chapters.forEach((ch, i) => {
-            const li = document.createElement('li');
+            const row = document.createElement('li');
+            row.className = 'toc-row';
             const btn = document.createElement('button');
             btn.type = 'button';
             const isSelected = state.mergeMode && state.mergeSelected.has(i);
@@ -135,17 +136,26 @@
             idx.textContent = String(getChapterDisplayNo(ch, i)).padStart(2, '0');
             const tt = document.createElement('span');
             tt.className = 'tt';
-        tt.textContent = getChapterTitle(ch, i);
-            btn.append(idx, tt);
-            if (chapterHasMultipleVersions(ch)) {
-                const hint = document.createElement('span');
-                hint.className = 'toc-version-hint';
-                hint.textContent = '多版本';
-                hint.title = '这一章有可切换的消息版本';
-                btn.appendChild(hint);
-            }
-            li.appendChild(btn);
-            frag.appendChild(li);
+            tt.textContent = getChapterTitle(ch, i);
+            const copy = document.createElement('span');
+            copy.className = 'toc-item-copy';
+            const meta = document.createElement('span');
+            meta.className = 'toc-meta';
+            const chars = bookChaptersChars([ch]);
+            meta.textContent = `${formatCount(chars)}字` + (chapterHasMultipleVersions(ch) ? ' · 多版本' : '');
+            copy.append(tt, meta);
+            btn.append(idx, copy);
+            row.appendChild(btn);
+            const deleteBtn = document.createElement('button');
+            deleteBtn.type = 'button';
+            deleteBtn.className = 'toc-delete-btn';
+            deleteBtn.dataset.tocDelete = String(i);
+            deleteBtn.textContent = '删除';
+            deleteBtn.title = '删除本章';
+            deleteBtn.setAttribute('aria-label', `删除章节：${getChapterTitle(ch, i)}`);
+            deleteBtn.hidden = state.mergeMode || book.chapters.length <= 1;
+            row.appendChild(deleteBtn);
+            frag.appendChild(row);
         });
         list.appendChild(frag);
         renderTocBookmarks();
@@ -384,6 +394,17 @@
             e.stopPropagation();
         }, true);
         $('tocList').addEventListener('click', e => {
+            const deleteBtn = e.target.closest?.('.toc-delete-btn');
+            if (deleteBtn) {
+                e.preventDefault();
+                e.stopPropagation();
+                if (state.mergeMode || !state.book) return;
+                const idx = Number(deleteBtn.dataset.tocDelete);
+                if (!Number.isInteger(idx) || !state.book.chapters[idx]) return;
+                closeToc();
+                openChapterDeleteSheet(idx);
+                return;
+            }
             const btn = e.target.closest('.toc-item');
             if (!btn || !state.book) return;
             const idx = Number(btn.dataset.chapter);
