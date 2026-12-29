@@ -15,6 +15,7 @@
         state.merging = false;
         gesture = null;
         clearPageTransients();
+        clearSlideNeighbors();
         state.book = book;
         const p = loadProgress(id);
         const startChapter = p ? clamp(p.chapter, 0, book.chapters.length - 1) : 0;
@@ -52,6 +53,7 @@
         state.merging = false;
         gesture = null;
         clearPageTransients();
+        clearSlideNeighbors();
         setNativeImmersive(false);
         $('tocMask').hidden = true;
         $('tocDrawer').hidden = true;

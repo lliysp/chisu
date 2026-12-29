@@ -3,6 +3,7 @@
         if (!book) return;
         const total = book.chapters.length;
         idx = clamp(Math.floor(idx), 0, total - 1);
+        clearSlideNeighbors();
         state.chapter = idx;
         dismissSelection();
         const mode = state.settings.mode;

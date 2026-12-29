@@ -5,7 +5,7 @@
 (() => {
     'use strict';
 
-    const APP_VERSION = "1.10.0";
+    const APP_VERSION = "1.11.0";
     const $ = id => document.getElementById(id);
     const DB_NAME = 'srbook-reader';
     const DB_VER = 3;
@@ -90,6 +90,12 @@
     let batteryPercent = null;
     let batteryListening = false;
     let customFontFace = null;
+    // slide 模式预留左侧页码带：相邻章节的预排版页放在当前流左右，翻页时只需滚动，不再重排。
+    const SLIDE_NEIGHBOR_PAD_PAGES = 8000;
+    let slideOrigin = 0;
+    let slideWindow = null;
+    let slideNeighborTimer = 0;
+    let slideNeighborIdle = 0;
     let pendingSelection = null;
     let selectionLock = null;
     let selectionTimer = 0;
@@ -4903,8 +4909,103 @@
         if (state.settings.mode !== 'slide') { tail.hidden = true; return; }
         const missing = Math.max(0, state.pageCount * width - flow.scrollWidth);
         tail.hidden = missing <= 0;
-        tail.style.left = flow.scrollWidth + 'px';
+        tail.style.left = (slideOrigin + flow.scrollWidth) + 'px';
         tail.style.width = missing + 'px';
+    }
+    function slidePageLeft(page) {
+        return slideOrigin + (Number(page) || 0) * state.pageWidth;
+    }
+    function clearSlideNeighbors() {
+        if (slideNeighborTimer) { clearTimeout(slideNeighborTimer); slideNeighborTimer = 0; }
+        if (slideNeighborIdle) {
+            try { if (typeof cancelIdleCallback === 'function') cancelIdleCallback(slideNeighborIdle); } catch (e) { /* ignore */ }
+            slideNeighborIdle = 0;
+        }
+        if (slideWindow) {
+            if (slideWindow.prev) slideWindow.prev.flow.remove();
+            if (slideWindow.next) slideWindow.next.flow.remove();
+        }
+        slideWindow = null;
+        slideOrigin = 0;
+        const flow = $('pageFlow');
+        if (flow) {
+            flow.style.left = '';
+            flow.style.right = '';
+            flow.style.width = '';
+            flow.removeAttribute('aria-hidden');
+        }
+    }
+    function slideWindowMatches() {
+        return Boolean(slideWindow && state.book && slideWindow.session === state.session && slideWindow.book === state.book &&
+            slideWindow.chapter === state.chapter && slideWindow.width === state.pageWidth && slideWindow.book === state.book);
+    }
+    function slideNeighborReady(dir) {
+        return slideWindowMatches() && Boolean(dir === 'next' ? slideWindow.next : slideWindow.prev);
+    }
+    function fillSlideNeighbors() {
+        if (state.settings.mode !== 'slide' || !state.book || $('readerView').hidden || $('readerPaged').hidden) return false;
+        if (!slideWindowMatches()) return false;
+        const vp = $('pageViewport');
+        const tail = $('pageScrollTail');
+        const width = state.pageWidth;
+        const total = state.book.chapters.length;
+        let built = false;
+        const add = (dir) => {
+            const idx = state.chapter + (dir === 'next' ? 1 : -1);
+            if (idx < 0 || idx >= total) return;
+            if (dir === 'next' ? slideWindow.next : slideWindow.prev) return;
+            const flow = buildChapterFlow(idx);
+            flow.removeAttribute('id');
+            flow.setAttribute('aria-hidden', 'true');
+            prepareColumnStyle(flow, width);
+            flow.style.right = 'auto';
+            flow.style.width = width + 'px';
+            flow.style.left = (dir === 'next' ? slideOrigin + state.pageCount * width : 0) + 'px';
+            vp.insertBefore(flow, tail || null);
+            const pages = countFlowPages(flow, width);
+            if (dir === 'prev') {
+                const left = slideOrigin - pages * width;
+                if (left < 0) { flow.remove(); return; }
+                flow.style.left = left + 'px';
+            } else if (slideOrigin + state.pageCount * width + pages * width > 30000000) {
+                flow.remove();
+                return;
+            }
+            slideWindow[dir] = { flow, pages, chapter: idx };
+            built = true;
+        };
+        add('next');
+        add('prev');
+        return built;
+    }
+    function cancelSlideNeighborSchedule() {
+        if (slideNeighborTimer) { clearTimeout(slideNeighborTimer); slideNeighborTimer = 0; }
+        if (slideNeighborIdle) {
+            try { if (typeof cancelIdleCallback === 'function') cancelIdleCallback(slideNeighborIdle); } catch (e) { /* ignore */ }
+            slideNeighborIdle = 0;
+        }
+    }
+    function scheduleSlideNeighbors(force = false) {
+        if (state.settings.mode !== 'slide' || !state.book || $('readerView').hidden || $('readerPaged').hidden) return;
+        const wantsNext = state.chapter < state.book.chapters.length - 1;
+        const wantsPrev = state.chapter > 0;
+        if (slideWindowMatches() && Boolean(slideWindow.next) === wantsNext && Boolean(slideWindow.prev) === wantsPrev) return;
+        if (!force && (slideNeighborTimer || slideNeighborIdle)) return;
+        if (force) cancelSlideNeighborSchedule();
+        const session = state.session, book = state.book, chapter = state.chapter;
+        slideNeighborTimer = setTimeout(() => {
+            slideNeighborTimer = 0;
+            if (state.settings.mode !== 'slide' || !state.book || state.session !== session || state.book !== book || state.chapter !== chapter || $('readerView').hidden || $('readerPaged').hidden) return;
+            if (state.animating || gesture) { scheduleSlideNeighbors(); return; }
+            const run = () => {
+                slideNeighborIdle = 0;
+                if (state.settings.mode !== 'slide' || !state.book || state.session !== session || state.book !== book || state.chapter !== chapter || $('readerView').hidden || $('readerPaged').hidden) return;
+                if (state.animating || gesture) { scheduleSlideNeighbors(); return; }
+                fillSlideNeighbors();
+            };
+            if (typeof requestIdleCallback === 'function') slideNeighborIdle = requestIdleCallback(run, { timeout: 900 });
+            else slideNeighborTimer = setTimeout(run, 80);
+        }, 260);
     }
     function animateSlideScrollTo(left) {
         const vp = $('pageViewport');
@@ -4932,15 +5033,81 @@
         const width = state.pageWidth;
         state.page = clamp(Math.floor(Number(page) || 0), 0, state.pageCount - 1);
         const vp = $('pageViewport');
-        if (Math.abs(vp.scrollLeft - state.page * width) > 0.5) vp.scrollLeft = state.page * width;
+        const left = slidePageLeft(state.page);
+        if (Math.abs(vp.scrollLeft - left) > 0.5) vp.scrollLeft = left;
         updatePagedChrome();
         updateProgressUI();
         saveProgressNow();
+        scheduleSlideNeighbors();
+    }
+    async function animateSlideCrossChapter(dir, session) {
+        if (!slideNeighborReady(dir) || !state.book) return null;
+        const target = dir === 'next' ? slideWindow.next : slideWindow.prev;
+        if (!target || target.chapter !== state.chapter + (dir === 'next' ? 1 : -1)) return null;
+        const left = dir === 'next' ? slideOrigin + state.pageCount * state.pageWidth : slideOrigin - state.pageWidth;
+        await animateSlideScrollTo(left);
+        if (session !== state.session || !state.book || !slideNeighborReady(dir)) return null;
+        return promoteSlideNeighbor(dir);
+    }
+    function promoteSlideNeighbor(dir) {
+        if (!slideNeighborReady(dir)) return false;
+        const win = slideWindow;
+        const target = dir === 'next' ? win.next : win.prev;
+        const oldFlow = $('pageFlow');
+        if (!oldFlow || !target) return false;
+        const oldPages = state.pageCount;
+        const oldChapter = state.chapter;
+        const oldOrigin = slideOrigin;
+        const width = state.pageWidth;
+        if (dir === 'next') {
+            if (win.prev) win.prev.flow.remove();
+            oldFlow.removeAttribute('id');
+            oldFlow.setAttribute('aria-hidden', 'true');
+            target.flow.id = 'pageFlow';
+            target.flow.removeAttribute('aria-hidden');
+            slideOrigin = oldOrigin + oldPages * width;
+            state.chapter = target.chapter;
+            state.page = 0;
+            state.pageCount = target.pages;
+            slideWindow = { ...win, chapter: target.chapter, prev: { flow: oldFlow, pages: oldPages, chapter: oldChapter }, next: null };
+        } else {
+            if (win.next) win.next.flow.remove();
+            oldFlow.removeAttribute('id');
+            oldFlow.setAttribute('aria-hidden', 'true');
+            target.flow.id = 'pageFlow';
+            target.flow.removeAttribute('aria-hidden');
+            slideOrigin = oldOrigin - target.pages * width;
+            state.chapter = target.chapter;
+            state.page = target.pages - 1;
+            state.pageCount = target.pages;
+            slideWindow = { ...win, chapter: target.chapter, prev: null, next: { flow: oldFlow, pages: oldPages, chapter: oldChapter } };
+        }
+        state.pageWidth = width;
+        state.pageScrollWidth = target.flow.scrollWidth;
+        syncPageScrollTail(target.flow, width);
+        $('pageViewport').scrollLeft = slidePageLeft(state.page);
+        dismissSelection();
+        const total = state.book.chapters.length;
+        const idx = state.chapter;
+        $('readerChapterMini').textContent = `第 ${idx + 1} / ${total} 章`;
+        $('chapterPos').textContent = `${idx + 1} / ${total}`;
+        $('prevChapter').disabled = idx <= 0;
+        $('nextChapter').disabled = idx >= total - 1;
+        $('prevChapterBar').disabled = idx <= 0;
+        $('nextChapterBar').disabled = idx >= total - 1;
+        updateTocActive();
+        updateCornerInfo();
+        updateVersionButton();
+        updateProgressUI();
+        saveProgressNow();
+        scheduleSlideNeighbors(true);
+        return true;
     }
 
     /** 按当前纸面宽度重新分列（更改字号/行距/旋转后也会走这里），并回到 ratio 对应的页。 */
     function layoutPaged({ ratio = 0, page = null } = {}) {
         if (!state.book) return;
+        clearSlideNeighbors();
         const vp = $('pageViewport');
         const flow = $('pageFlow');
         let width = Math.floor(vp.clientWidth || 0);
@@ -4954,18 +5121,25 @@
             p = Math.round(clamp(ratio, 0, 1) * (state.pageCount - 1));
         }
         state.page = clamp(Math.floor(Number(p) || 0), 0, state.pageCount - 1);
-        syncPageScrollTail(flow, width);
         flow.style.clipPath = '';
+        slideWindow = { session: state.session, book: state.book, width, chapter: state.chapter, prev: null, next: null };
         if (state.settings.mode === 'slide') {
+            slideOrigin = SLIDE_NEIGHBOR_PAD_PAGES * width;
             flow.style.transition = 'none';
             flow.style.transform = 'none';
-            vp.scrollLeft = state.page * width;
+            flow.style.left = slideOrigin + 'px';
+            flow.style.right = 'auto';
+            flow.style.width = width + 'px';
+            syncPageScrollTail(flow, width);
+            vp.scrollLeft = slidePageLeft(state.page);
         } else {
             vp.scrollLeft = 0;
             setFlowX(flow, -state.page * width);
+            syncPageScrollTail(flow, width);
         }
         updatePagedChrome();
         updateProgressUI();
+        scheduleSlideNeighbors();
     }
     function updatePagedChrome() {
         if (!state.book) return;
@@ -5288,6 +5462,7 @@
         if (!book) return;
         const total = book.chapters.length;
         idx = clamp(Math.floor(idx), 0, total - 1);
+        clearSlideNeighbors();
         state.chapter = idx;
         dismissSelection();
         const mode = state.settings.mode;
@@ -6484,11 +6659,16 @@
         try {
             if (mode === 'slide') {
                 if (target.cross) {
+                    if (slideNeighborReady(dir)) {
+                        const promoted = await animateSlideCrossChapter(dir, session);
+                        if (promoted) return true;
+                        if (session !== state.session || !state.book) return false;
+                    }
                     saveProgressNow();
                     renderChapter(target.chapter, { restoreRatio: target.page === 0 ? 0 : 1, animateDir: dir });
                     return true;
                 }
-                await animateSlideScrollTo(target.page * state.pageWidth);
+                await animateSlideScrollTo(slidePageLeft(target.page));
                 if (session !== state.session || !state.book) return false;
                 commitSlidePage(target.page);
                 return true;
@@ -6552,8 +6732,13 @@
         const signed = g.dir === 'next' ? Math.min(0, rx) : Math.max(0, rx);
         if (g.targetMode === 'slide') {
             const vp = $('pageViewport');
-            const base = Number.isFinite(g.startScroll) ? g.startScroll : state.page * (g.width || state.pageWidth);
-            vp.scrollLeft = clamp(base - signed, 0, Math.max(0, vp.scrollWidth - vp.clientWidth));
+            const base = Number.isFinite(g.startScroll) ? g.startScroll : slideOrigin + state.page * (g.width || state.pageWidth);
+            const pageWidth = g.width || state.pageWidth;
+            let low = 0;
+            let high = Math.max(0, vp.scrollWidth - vp.clientWidth);
+            if (g.dir === 'next' && g.target) high = Math.min(high, slideOrigin + (g.target.cross ? state.pageCount : g.target.page) * pageWidth);
+            else if (g.dir === 'prev' && g.target) low = Math.max(low, slideOrigin + (g.target.cross ? -1 : g.target.page) * pageWidth);
+            vp.scrollLeft = clamp(base - signed, low, high);
         } else if (g.targetMode === 'flip' && g.flip) {
             const tr = g.flip;
             const progress = g.dir === 'next'
@@ -6589,7 +6774,7 @@
         if (g.targetMode === 'slide') {
             const width = g.width || state.pageWidth;
             if (dist < 24) {
-                $('pageViewport').scrollLeft = state.page * width;
+                $('pageViewport').scrollLeft = slideOrigin + state.page * width;
                 if (!cancelled) handleReaderTap(e.clientX, e.clientY);
                 return;
             }
@@ -6597,19 +6782,23 @@
             try {
                 if (complete && g.target) {
                     if (g.target.cross) {
-                        saveProgressNow();
-                        renderChapter(g.target.chapter, { restoreRatio: g.target.page === 0 ? 0 : 1, animateDir: g.dir });
+                        const promoted = slideNeighborReady(g.dir) ? await animateSlideCrossChapter(g.dir, g.session) : null;
+                        if (g.session !== state.session || !state.book) return;
+                        if (!promoted) {
+                            saveProgressNow();
+                            renderChapter(g.target.chapter, { restoreRatio: g.target.page === 0 ? 0 : 1, animateDir: g.dir });
+                        }
                     } else {
-                        await animateSlideScrollTo(g.target.page * width);
+                        await animateSlideScrollTo(slideOrigin + g.target.page * width);
                         if (g.session !== state.session || !state.book) return;
                         commitSlidePage(g.target.page);
                     }
                 } else {
-                    await animateSlideScrollTo(state.page * width);
+                    await animateSlideScrollTo(slideOrigin + state.page * width);
                 }
             } catch (err) {
                 console.warn('手势翻页失败', err);
-                if (g.session === state.session) $('pageViewport').scrollLeft = state.page * width;
+                if (g.session === state.session) $('pageViewport').scrollLeft = slideOrigin + state.page * width;
             } finally {
                 if (g.session === state.session) state.animating = false;
             }
@@ -6821,6 +7010,7 @@
         state.merging = false;
         gesture = null;
         clearPageTransients();
+        clearSlideNeighbors();
         state.book = book;
         const p = loadProgress(id);
         const startChapter = p ? clamp(p.chapter, 0, book.chapters.length - 1) : 0;
@@ -6858,6 +7048,7 @@
         state.merging = false;
         gesture = null;
         clearPageTransients();
+        clearSlideNeighbors();
         setNativeImmersive(false);
         $('tocMask').hidden = true;
         $('tocDrawer').hidden = true;
@@ -7570,7 +7761,9 @@
     // 测试钩子（不影响正常使用）
     window.__srbookReader = {
         state, normalizeBook, importBook, refreshShelf, openBook, closeReader,
-        goChapter, turnPage, layoutPaged, renderChapter, switchMessageVersion, openVersions, closeVersions, renderVersionsSheet, getChapterTitle,
+        goChapter, turnPage, layoutPaged, renderChapter, buildChapterFragment, buildChapterFlow, getAdjacentTarget, switchMessageVersion, openVersions, closeVersions, renderVersionsSheet, getChapterTitle,
+        fillSlideNeighbors, clearSlideNeighbors, scheduleSlideNeighbors, slideNeighborReady,
+        getSlideState: () => ({ origin: slideOrigin, window: slideWindow ? { chapter: slideWindow.chapter, width: slideWindow.width, next: slideWindow.next ? { pages: slideWindow.next.pages, chapter: slideWindow.next.chapter } : null, prev: slideWindow.prev ? { pages: slideWindow.prev.pages, chapter: slideWindow.prev.chapter } : null } : null }),
         setUserMessageHidden, openToc, closeToc,
         setMergeMode, mergeSelectedChapters, currentReadingRatio,
         setChromeVisible, toggleChrome, updateCornerInfo, refreshBattery, updateProgressUI,

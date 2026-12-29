@@ -87,6 +87,12 @@
     let batteryPercent = null;
     let batteryListening = false;
     let customFontFace = null;
+    // slide 模式预留左侧页码带：相邻章节的预排版页放在当前流左右，翻页时只需滚动，不再重排。
+    const SLIDE_NEIGHBOR_PAD_PAGES = 8000;
+    let slideOrigin = 0;
+    let slideWindow = null;
+    let slideNeighborTimer = 0;
+    let slideNeighborIdle = 0;
     let pendingSelection = null;
     let selectionLock = null;
     let selectionTimer = 0;

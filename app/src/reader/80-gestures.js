@@ -13,11 +13,16 @@
         try {
             if (mode === 'slide') {
                 if (target.cross) {
+                    if (slideNeighborReady(dir)) {
+                        const promoted = await animateSlideCrossChapter(dir, session);
+                        if (promoted) return true;
+                        if (session !== state.session || !state.book) return false;
+                    }
                     saveProgressNow();
                     renderChapter(target.chapter, { restoreRatio: target.page === 0 ? 0 : 1, animateDir: dir });
                     return true;
                 }
-                await animateSlideScrollTo(target.page * state.pageWidth);
+                await animateSlideScrollTo(slidePageLeft(target.page));
                 if (session !== state.session || !state.book) return false;
                 commitSlidePage(target.page);
                 return true;
@@ -81,8 +86,13 @@
         const signed = g.dir === 'next' ? Math.min(0, rx) : Math.max(0, rx);
         if (g.targetMode === 'slide') {
             const vp = $('pageViewport');
-            const base = Number.isFinite(g.startScroll) ? g.startScroll : state.page * (g.width || state.pageWidth);
-            vp.scrollLeft = clamp(base - signed, 0, Math.max(0, vp.scrollWidth - vp.clientWidth));
+            const base = Number.isFinite(g.startScroll) ? g.startScroll : slideOrigin + state.page * (g.width || state.pageWidth);
+            const pageWidth = g.width || state.pageWidth;
+            let low = 0;
+            let high = Math.max(0, vp.scrollWidth - vp.clientWidth);
+            if (g.dir === 'next' && g.target) high = Math.min(high, slideOrigin + (g.target.cross ? state.pageCount : g.target.page) * pageWidth);
+            else if (g.dir === 'prev' && g.target) low = Math.max(low, slideOrigin + (g.target.cross ? -1 : g.target.page) * pageWidth);
+            vp.scrollLeft = clamp(base - signed, low, high);
         } else if (g.targetMode === 'flip' && g.flip) {
             const tr = g.flip;
             const progress = g.dir === 'next'
@@ -118,7 +128,7 @@
         if (g.targetMode === 'slide') {
             const width = g.width || state.pageWidth;
             if (dist < 24) {
-                $('pageViewport').scrollLeft = state.page * width;
+                $('pageViewport').scrollLeft = slideOrigin + state.page * width;
                 if (!cancelled) handleReaderTap(e.clientX, e.clientY);
                 return;
             }
@@ -126,19 +136,23 @@
             try {
                 if (complete && g.target) {
                     if (g.target.cross) {
-                        saveProgressNow();
-                        renderChapter(g.target.chapter, { restoreRatio: g.target.page === 0 ? 0 : 1, animateDir: g.dir });
+                        const promoted = slideNeighborReady(g.dir) ? await animateSlideCrossChapter(g.dir, g.session) : null;
+                        if (g.session !== state.session || !state.book) return;
+                        if (!promoted) {
+                            saveProgressNow();
+                            renderChapter(g.target.chapter, { restoreRatio: g.target.page === 0 ? 0 : 1, animateDir: g.dir });
+                        }
                     } else {
-                        await animateSlideScrollTo(g.target.page * width);
+                        await animateSlideScrollTo(slideOrigin + g.target.page * width);
                         if (g.session !== state.session || !state.book) return;
                         commitSlidePage(g.target.page);
                     }
                 } else {
-                    await animateSlideScrollTo(state.page * width);
+                    await animateSlideScrollTo(slideOrigin + state.page * width);
                 }
             } catch (err) {
                 console.warn('手势翻页失败', err);
-                if (g.session === state.session) $('pageViewport').scrollLeft = state.page * width;
+                if (g.session === state.session) $('pageViewport').scrollLeft = slideOrigin + state.page * width;
             } finally {
                 if (g.session === state.session) state.animating = false;
             }

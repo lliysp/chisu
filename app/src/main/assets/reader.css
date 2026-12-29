@@ -3470,3 +3470,93 @@ html[data-theme="dark"] .toc-batch-delete-btn { color: #f09583; }
     color: var(--on-accent);
     font-weight: 600;
 }
+
+/* ═══════════════════════════ v1.11.0 阅读设置 · 同款纸感 ═══════════════════════════ */
+#settingsSheet {
+    height: min(90vh, 780px);
+    max-height: 90vh;
+    border-radius: 20px 20px 0 0;
+}
+.settings-kicker {
+    display: block;
+    margin-bottom: 4px;
+    color: var(--accent);
+    font-family: var(--ui);
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 1.2;
+    letter-spacing: .16em;
+}
+#settingsSheet .settings-tabs {
+    gap: 2px;
+    margin: 14px 22px 0;
+    padding: 4px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: var(--surface);
+}
+#settingsSheet .settings-tab {
+    margin: 0;
+    padding: 8px 4px;
+    border: 0;
+    border-radius: 12px;
+    background: none;
+    color: var(--fg-faint);
+    font-size: 13px;
+    line-height: 1.35;
+    letter-spacing: .04em;
+}
+#settingsSheet .settings-tab.is-on {
+    border: 0;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 700;
+}
+#settingsSheet .settings-tab:focus-visible {
+    outline: 1px solid var(--accent);
+    outline-offset: -2px;
+    border-radius: 10px;
+}
+#settingsSheet .gesture-grid label { white-space: nowrap; }
+#settingsSheet .settings-panes { padding: 14px 22px 4px; }
+#settingsSheet .settings-preview {
+    position: relative;
+    overflow: hidden;
+    padding: 12px 48px 13px 16px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: linear-gradient(115deg, var(--accent-soft), transparent 75%), var(--surface);
+}
+#settingsSheet .settings-preview::after {
+    content: "”";
+    position: absolute;
+    right: 14px;
+    bottom: -18px;
+    color: var(--accent);
+    font-family: var(--serif);
+    font-size: 78px;
+    font-weight: 700;
+    line-height: 1;
+    opacity: .11;
+    pointer-events: none;
+}
+#settingsSheet .settings-preview-label { color: var(--accent); opacity: .78; }
+#settingsSheet .settings-foot {
+    padding: 6px 22px calc(9px + env(safe-area-inset-bottom, 0px));
+    border-top: 1px solid var(--line);
+    background: var(--bg);
+}
+#settingsSheet .reset-btn {
+    padding: 8px 18px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--fg-soft);
+    font-size: 11.5px;
+    font-weight: 500;
+}
+#settingsSheet .reset-btn:active {
+    border-color: var(--line-strong);
+    color: var(--accent);
+    background: var(--accent-soft);
+}

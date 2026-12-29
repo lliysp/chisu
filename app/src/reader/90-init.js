@@ -139,7 +139,9 @@
     // 测试钩子（不影响正常使用）
     window.__srbookReader = {
         state, normalizeBook, importBook, refreshShelf, openBook, closeReader,
-        goChapter, turnPage, layoutPaged, renderChapter, switchMessageVersion, openVersions, closeVersions, renderVersionsSheet, getChapterTitle,
+        goChapter, turnPage, layoutPaged, renderChapter, buildChapterFragment, buildChapterFlow, getAdjacentTarget, switchMessageVersion, openVersions, closeVersions, renderVersionsSheet, getChapterTitle,
+        fillSlideNeighbors, clearSlideNeighbors, scheduleSlideNeighbors, slideNeighborReady,
+        getSlideState: () => ({ origin: slideOrigin, window: slideWindow ? { chapter: slideWindow.chapter, width: slideWindow.width, next: slideWindow.next ? { pages: slideWindow.next.pages, chapter: slideWindow.next.chapter } : null, prev: slideWindow.prev ? { pages: slideWindow.prev.pages, chapter: slideWindow.prev.chapter } : null } : null }),
         setUserMessageHidden, openToc, closeToc,
         setMergeMode, mergeSelectedChapters, currentReadingRatio,
         setChromeVisible, toggleChrome, updateCornerInfo, refreshBattery, updateProgressUI,
