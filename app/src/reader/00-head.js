@@ -114,6 +114,7 @@
     let tocMenuAnchor = null;
     let tocMenuItemIndex = -1;
     let renameTargetId = '';
+    let filterEditingIndex = -1;
     let chapterRenameIndex = -1;
     let chapterDeleteIndex = -1;
     let chapterBatchDeleteIndices = [];

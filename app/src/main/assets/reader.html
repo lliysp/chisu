@@ -592,19 +592,31 @@
   <div id="filterMask" class="mask" hidden></div>
   <section id="filterSheet" class="sheet filter-sheet" hidden aria-label="导入过滤规则">
     <div class="sheet-grab" aria-hidden="true"></div>
-    <div class="sheet-head">
-      <h3>导入过滤规则</h3>
-      <button id="filterClose" class="icon-btn" type="button" aria-label="关闭过滤规则">×</button>
+    <div class="sheet-head settings-head">
+      <div class="settings-head-copy">
+        <span class="settings-kicker">导入清理</span>
+        <h3>导入过滤规则</h3>
+        <p class="settings-lead">每条规则单独开关。导入聊天时删掉匹配的文字，保存后对新导入生效。</p>
+      </div>
+      <button id="filterClose" class="icon-btn settings-close" type="button" aria-label="关闭过滤规则">×</button>
     </div>
-    <div class="setting-hint">下面每条规则可单独启用或停用。在输入框里每行写一条新正则（不用写两侧斜杠；以 # 开头为注释），点「添加规则」保存为新的一条。导入聊天时删除匹配到的文字；保存后对新导入生效。</div>
-    <div id="filterRulesList" class="filter-rules-list"></div>
-    <textarea id="filterRegexInput" class="edit-textarea filter-textarea" rows="6" placeholder="例如：&#10;^\\[状态[:：].*$&#10;【面板】.*" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="自定义导入过滤正则"></textarea>
-    <div id="filterError" class="filter-error" hidden></div>
+    <div class="rule-sheet-body">
+      <div id="filterRulesSummary" class="rule-summary">还没有导入过滤规则</div>
+      <div id="filterRulesList" class="filter-rules-list"></div>
+      <section class="rule-compose-card">
+        <label id="filterComposeLabel" class="rule-compose-label" for="filterRegexInput">添加一条过滤规则</label>
+        <div class="rule-input-row">
+          <input id="filterRegexInput" class="rename-input rule-pattern-input" type="text" maxlength="2000" placeholder="输入一条正则，例如 ^\\[状态[:：].*$" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="一条导入过滤正则">
+          <button id="filterSaveBtn" class="plain-btn primary rule-add-btn" type="button">添加规则</button>
+        </div>
+        <div id="filterEditHint" class="rule-edit-hint" hidden></div>
+        <div id="filterError" class="filter-error" hidden></div>
+      </section>
+    </div>
     <div class="sheet-actions">
       <button id="filterClearBtn" class="plain-btn quiet" type="button">清空全部</button>
       <span class="sheet-actions-spacer"></span>
       <button id="filterCancelBtn" class="plain-btn" type="button">取消</button>
-      <button id="filterSaveBtn" class="plain-btn primary" type="button">添加规则</button>
     </div>
   </section>
 
@@ -693,15 +705,20 @@
   <div id="groupMask" class="mask" hidden></div>
   <section id="groupSheet" class="sheet group-sheet" hidden aria-label="书架分组">
     <div class="sheet-grab" aria-hidden="true"></div>
-    <div class="sheet-head">
-      <h3>书架分组</h3>
-      <button id="groupClose" class="icon-btn" type="button" aria-label="关闭分组">×</button>
+    <div class="sheet-head settings-head">
+      <div class="settings-head-copy">
+        <span class="settings-kicker">书架整理</span>
+        <h3>书架分组</h3>
+        <p class="settings-lead">点分组名把勾选的书移进去；这里也能新建、改名和删除分组。</p>
+      </div>
+      <button id="groupClose" class="icon-btn settings-close" type="button" aria-label="关闭分组">×</button>
     </div>
-    <div id="groupSelectedInfo" class="setting-hint"></div>
+    <div id="groupSelectedInfo" class="group-selected-info"></div>
     <div class="group-create-row">
       <input id="groupNameInput" class="rename-input group-name-input" type="text" maxlength="30" placeholder="新分组名称" autocomplete="off" aria-label="分组名称">
       <button id="groupNameSaveBtn" class="plain-btn" type="button">新建分组</button>
     </div>
+    <div class="group-section-label">已有分组</div>
     <div id="groupList" class="group-list"></div>
     <button id="groupUngroupBtn" class="plain-btn quiet group-ungroup-btn" type="button">移出分组（未分组）</button>
     <div class="sheet-actions">
@@ -713,19 +730,26 @@
   <div id="renderRulesMask" class="mask" hidden></div>
   <section id="renderRulesSheet" class="sheet render-rules-sheet" hidden aria-label="自定义渲染规则">
     <div class="sheet-grab" aria-hidden="true"></div>
-    <div class="sheet-head">
-      <h3>自定义渲染规则</h3>
-      <button id="renderRulesClose" class="icon-btn" type="button" aria-label="关闭自定义渲染规则">×</button>
+    <div class="sheet-head settings-head">
+      <div class="settings-head-copy">
+        <span class="settings-kicker">阅读时动态渲染</span>
+        <h3>自定义渲染规则</h3>
+        <p class="settings-lead">导入或手动新增正则；每条都能单独开关、编辑、删除。</p>
+      </div>
+      <button id="renderRulesClose" class="icon-btn settings-close" type="button" aria-label="关闭自定义渲染规则">×</button>
     </div>
-    <div class="setting-hint">导入酒馆导出的正则 JSON：findRegex / replaceString 在阅读时按顺序作用到原文上，替换结果渲染为自定义 HTML 并用白名单清洗（不执行脚本、事件或外部对象）。规则开关即时生效：关掉恢复原文、开启即渲染。v1.2.6 起新导入的书都保留原文快照；旧版导入的书需重新导入一次原始 JSONL 才能恢复原文。<br>这个应用不预置任何个人正则预设：渲染规则都由你自己导入或手动新增，每条都可单独开关。没有对应规则时，原始标记按普通正文显示。</div>
-    <div id="renderRulesSummary" class="render-rules-summary">还没有导入自定义规则</div>
-    <div id="renderRulesList" class="render-rules-list"></div>
-    <input id="renderRulesFileInput" type="file" accept=".json,application/json" hidden>
-    <div class="inline-tools">
-      <button id="renderRulesAddBtn" class="plain-btn" type="button">新增正则</button>
+    <div class="inline-tools render-rules-toolbar">
+      <button id="renderRulesAddBtn" class="plain-btn primary" type="button">新增正则</button>
       <button id="renderRulesImportBtn" class="plain-btn" type="button">导入正则 JSON…</button>
       <button id="renderRulesClearBtn" class="plain-btn quiet" type="button" hidden>清空规则</button>
     </div>
+    <details class="rule-help">
+      <summary>规则怎么工作？</summary>
+      <p class="setting-hint">导入酒馆导出的正则 JSON：findRegex / replaceString 在阅读时按顺序作用到原文上，替换结果渲染为自定义 HTML 并用白名单清洗（不执行脚本、事件或外部对象）。规则开关即时生效：关掉恢复原文、开启即渲染。v1.2.6 起新导入的书都保留原文快照；旧版导入的书需重新导入一次原始 JSONL 才能恢复原文。<br>这个应用不预置任何个人正则预设：渲染规则都由你自己导入或手动新增，每条都可单独开关。没有对应规则时，原始标记按普通正文显示。</p>
+    </details>
+    <div id="renderRulesSummary" class="render-rules-summary">还没有导入自定义规则</div>
+    <div id="renderRulesList" class="render-rules-list"></div>
+    <input id="renderRulesFileInput" type="file" accept=".json,application/json" hidden>
     <div class="sheet-actions">
       <span class="sheet-actions-spacer"></span>
       <button id="renderRulesDoneBtn" class="plain-btn" type="button">关闭</button>
@@ -735,9 +759,13 @@
   <div id="renderRuleEditMask" class="mask" hidden></div>
   <section id="renderRuleEditSheet" class="sheet render-rule-edit-sheet" hidden aria-label="新增正则">
     <div class="sheet-grab" aria-hidden="true"></div>
-    <div class="sheet-head">
-      <h3 id="renderRuleEditTitle">新增正则</h3>
-      <button id="renderRuleEditClose" class="icon-btn" type="button" aria-label="关闭正则编辑">×</button>
+    <div class="sheet-head settings-head">
+      <div class="settings-head-copy">
+        <span class="settings-kicker">渲染规则</span>
+        <h3 id="renderRuleEditTitle">新增正则</h3>
+        <p class="settings-lead">编辑后可先用一段聊天文本试试，再保存这条规则。</p>
+      </div>
+      <button id="renderRuleEditClose" class="icon-btn settings-close" type="button" aria-label="关闭正则编辑">×</button>
     </div>
     <label class="profile-field-label" for="renderRuleNameInput">名称（可留空）</label>
     <input id="renderRuleNameInput" class="rename-input render-rule-name" type="text" maxlength="80" placeholder="例如：我的状态卡" autocomplete="off" aria-label="规则名称">
@@ -770,11 +798,15 @@
   <div id="chapterTitleRuleMask" class="mask" hidden></div>
   <section id="chapterTitleRuleSheet" class="sheet chapter-title-rule-sheet" hidden aria-label="章节名提取正则">
     <div class="sheet-grab" aria-hidden="true"></div>
-    <div class="sheet-head">
-      <h3>章节名提取正则</h3>
-      <button id="chapterTitleRuleClose" class="icon-btn" type="button" aria-label="关闭章节名提取正则">×</button>
+    <div class="sheet-head settings-head">
+      <div class="settings-head-copy">
+        <span class="settings-kicker">从正文找章节名</span>
+        <h3>章节名提取正则</h3>
+        <p class="settings-lead">匹配到的第一个捕获组会作为章节名；留空使用默认值。</p>
+      </div>
+      <button id="chapterTitleRuleClose" class="icon-btn settings-close" type="button" aria-label="关闭章节名提取正则">×</button>
     </div>
-    <div class="setting-hint">对每章正文（标题行会还原成 ## 标题）运行，取第一个捕获组；没有捕获组就用整个匹配。默认值是之前的做法：取每章第一个 Markdown 标题 <code>^#{1,6}\s+(.+)$</code>。留空也使用默认。</div>
+    <div class="setting-hint rule-help-card">对每章正文（标题行会还原成 ## 标题）运行，取第一个捕获组；没有捕获组就用整个匹配。默认值是之前的做法：取每章第一个 Markdown 标题 <code>^#{1,6}\s+(.+)$</code>。留空也使用默认。</div>
     <input id="chapterTitleRegexInput" class="rename-input chapter-title-regex-input" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="^#{1,6}\s+(.+)$" aria-label="章节名提取正则">
     <div id="chapterTitleRuleError" class="filter-error" hidden></div>
     <div class="sheet-actions">

@@ -214,41 +214,56 @@
         const list = $('groupList');
         if (!list) return;
         const selected = groupTargetCount();
-        $('groupSelectedInfo').textContent = selected ? `已选 ${selected} 本：点分组名移入，也可以继续新建分组。` : '还没有勾选书；可以先新建、改名或删除分组。勾选书后再点分组名即可移入。';
+        $('groupSelectedInfo').textContent = selected ? `已选 ${selected} 本 · 点下方分组即可移入` : '还没有勾选书。可以先新建、改名或删除分组；在书架勾选书后再回来移入。';
         $('groupNameSaveBtn').textContent = groupEditingId ? '保存名称' : (selected ? '新建并移入' : '新建分组');
+        $('groupNameInput').placeholder = groupEditingId ? '输入新的分组名称' : '新分组名称';
         $('groupUngroupBtn').disabled = selected === 0;
         list.replaceChildren();
         if (!state.groups.length) {
             const empty = document.createElement('div');
-            empty.className = 'setting-hint';
-            empty.textContent = '还没有分组';
+            empty.className = 'group-empty';
+            empty.textContent = '还没有分组。给书架起个名字，比如「慢慢读」。';
             list.appendChild(empty);
             return;
         }
         for (const g of state.groups) {
             const row = document.createElement('div');
-            row.className = 'group-row';
+            row.className = 'group-row' + (g.id === groupEditingId ? ' is-editing' : '');
             const choose = document.createElement('button');
             choose.type = 'button';
             choose.className = 'group-choose-btn';
             choose.dataset.groupId = g.id;
+            choose.setAttribute('aria-label', `移入分组 ${g.name}`);
+            const mark = document.createElement('span');
+            mark.className = 'group-mark';
+            mark.setAttribute('aria-hidden', 'true');
+            mark.textContent = Array.from(g.name || '组')[0] || '组';
+            const info = document.createElement('span');
+            info.className = 'group-row-info';
             const nm = document.createElement('span');
+            nm.className = 'group-row-name';
             nm.textContent = g.name;
             const ct = document.createElement('span');
             ct.className = 'group-count';
             ct.textContent = `${state.shelf.filter(m => m.groupId === g.id).length} 本`;
-            choose.append(nm, ct);
+            info.append(nm, ct);
+            choose.append(mark, info);
+            const actions = document.createElement('span');
+            actions.className = 'group-row-actions';
             const rename = document.createElement('button');
             rename.type = 'button';
             rename.className = 'group-rename-btn';
             rename.dataset.groupRename = g.id;
             rename.textContent = '改名';
+            rename.setAttribute('aria-label', `重命名分组 ${g.name}`);
             const del = document.createElement('button');
             del.type = 'button';
             del.className = 'group-delete-btn';
             del.dataset.groupDelete = g.id;
             del.textContent = '删除';
-            row.append(choose, rename, del);
+            del.setAttribute('aria-label', `删除分组 ${g.name}`);
+            actions.append(rename, del);
+            row.append(choose, actions);
             list.appendChild(row);
         }
     }

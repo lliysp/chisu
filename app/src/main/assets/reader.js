@@ -5,7 +5,7 @@
 (() => {
     'use strict';
 
-    const APP_VERSION = "1.11.0";
+    const APP_VERSION = "1.12.0";
     const $ = id => document.getElementById(id);
     const DB_NAME = 'srbook-reader';
     const DB_VER = 3;
@@ -117,6 +117,7 @@
     let tocMenuAnchor = null;
     let tocMenuItemIndex = -1;
     let renameTargetId = '';
+    let filterEditingIndex = -1;
     let chapterRenameIndex = -1;
     let chapterDeleteIndex = -1;
     let chapterBatchDeleteIndices = [];
@@ -1496,41 +1497,56 @@
         const list = $('groupList');
         if (!list) return;
         const selected = groupTargetCount();
-        $('groupSelectedInfo').textContent = selected ? `已选 ${selected} 本：点分组名移入，也可以继续新建分组。` : '还没有勾选书；可以先新建、改名或删除分组。勾选书后再点分组名即可移入。';
+        $('groupSelectedInfo').textContent = selected ? `已选 ${selected} 本 · 点下方分组即可移入` : '还没有勾选书。可以先新建、改名或删除分组；在书架勾选书后再回来移入。';
         $('groupNameSaveBtn').textContent = groupEditingId ? '保存名称' : (selected ? '新建并移入' : '新建分组');
+        $('groupNameInput').placeholder = groupEditingId ? '输入新的分组名称' : '新分组名称';
         $('groupUngroupBtn').disabled = selected === 0;
         list.replaceChildren();
         if (!state.groups.length) {
             const empty = document.createElement('div');
-            empty.className = 'setting-hint';
-            empty.textContent = '还没有分组';
+            empty.className = 'group-empty';
+            empty.textContent = '还没有分组。给书架起个名字，比如「慢慢读」。';
             list.appendChild(empty);
             return;
         }
         for (const g of state.groups) {
             const row = document.createElement('div');
-            row.className = 'group-row';
+            row.className = 'group-row' + (g.id === groupEditingId ? ' is-editing' : '');
             const choose = document.createElement('button');
             choose.type = 'button';
             choose.className = 'group-choose-btn';
             choose.dataset.groupId = g.id;
+            choose.setAttribute('aria-label', `移入分组 ${g.name}`);
+            const mark = document.createElement('span');
+            mark.className = 'group-mark';
+            mark.setAttribute('aria-hidden', 'true');
+            mark.textContent = Array.from(g.name || '组')[0] || '组';
+            const info = document.createElement('span');
+            info.className = 'group-row-info';
             const nm = document.createElement('span');
+            nm.className = 'group-row-name';
             nm.textContent = g.name;
             const ct = document.createElement('span');
             ct.className = 'group-count';
             ct.textContent = `${state.shelf.filter(m => m.groupId === g.id).length} 本`;
-            choose.append(nm, ct);
+            info.append(nm, ct);
+            choose.append(mark, info);
+            const actions = document.createElement('span');
+            actions.className = 'group-row-actions';
             const rename = document.createElement('button');
             rename.type = 'button';
             rename.className = 'group-rename-btn';
             rename.dataset.groupRename = g.id;
             rename.textContent = '改名';
+            rename.setAttribute('aria-label', `重命名分组 ${g.name}`);
             const del = document.createElement('button');
             del.type = 'button';
             del.className = 'group-delete-btn';
             del.dataset.groupDelete = g.id;
             del.textContent = '删除';
-            row.append(choose, rename, del);
+            del.setAttribute('aria-label', `删除分组 ${g.name}`);
+            actions.append(rename, del);
+            row.append(choose, actions);
             list.appendChild(row);
         }
     }
@@ -2100,37 +2116,80 @@
     function saveStatusFilterRules(rules) {
         kvSet(LS_STATUS_FILTERS, JSON.stringify(normalizeStatusFilterRules(rules)), '导入过滤规则');
     }
-    function validateStatusFilterLines(rawText) {
-        const lines = String(rawText || '').split(/\r?\n/);
-        const patterns = [];
-        for (let i = 0; i < lines.length; i++) {
-            const line = lines[i].trim();
-            if (!line || line.startsWith('#')) continue;
-            try { new RegExp(line, 'g'); } catch (e) { return { patterns: [], error: `第 ${i + 1} 行正则无效：${e.message}` }; }
-            patterns.push(line);
-        }
-        return { patterns, error: '' };
-    }
     function getStatusFilterPatterns() {
         return loadStatusFilterRules().filter(r => !r.disabled).map(r => r.pattern);
+    }
+    function setFilterRuleError(message) {
+        const el = $('filterError');
+        if (!el) return;
+        el.textContent = message || '';
+        el.hidden = !message;
+    }
+    function syncFilterEditorUI() {
+        const editing = filterEditingIndex >= 0;
+        const label = $('filterComposeLabel');
+        if (label) label.textContent = editing ? `编辑第 ${filterEditingIndex + 1} 条过滤规则` : '添加一条过滤规则';
+        const save = $('filterSaveBtn');
+        if (save) save.textContent = editing ? '保存修改' : '添加规则';
+        const cancel = $('filterCancelBtn');
+        if (cancel) cancel.textContent = editing ? '取消修改' : '取消';
+        const hint = $('filterEditHint');
+        if (hint) {
+            hint.hidden = !editing;
+            hint.textContent = editing ? `正在修改第 ${filterEditingIndex + 1} 条，保存后替换原规则，顺序不变。` : '';
+        }
+    }
+    function resetFilterEditor() {
+        filterEditingIndex = -1;
+        const input = $('filterRegexInput');
+        if (input) input.value = '';
+        setFilterRuleError('');
+        syncFilterEditorUI();
+    }
+    function startFilterRuleEdit(index) {
+        const rules = loadStatusFilterRules();
+        const rule = rules[index];
+        if (!rule) return;
+        filterEditingIndex = index;
+        const input = $('filterRegexInput');
+        if (input) {
+            input.value = rule.pattern;
+            setTimeout(() => { try { input.focus(); input.select(); } catch (e) { /* ignore */ } }, 60);
+        }
+        setFilterRuleError('');
+        syncFilterEditorUI();
+        renderFilterRulesList();
     }
     function renderFilterRulesList() {
         const list = $('filterRulesList');
         if (!list) return;
         const rules = loadStatusFilterRules();
+        if (filterEditingIndex >= rules.length) filterEditingIndex = -1;
+        const summary = $('filterRulesSummary');
+        if (summary) summary.textContent = rules.length ? `已保存 ${rules.length} 条 · 启用 ${rules.filter(r => !r.disabled).length} 条` : '还没有导入过滤规则';
+        const clear = $('filterClearBtn');
+        if (clear) clear.disabled = !rules.length;
+        syncFilterEditorUI();
         list.replaceChildren();
         if (!rules.length) {
             const empty = document.createElement('div');
-            empty.className = 'setting-hint';
-            empty.textContent = '还没有导入过滤规则';
+            empty.className = 'rule-empty';
+            empty.textContent = '还没有规则。添加第一条以后，每条都能单独开关、编辑或删除。';
             list.appendChild(empty);
             return;
         }
         rules.forEach((rule, i) => {
             const row = document.createElement('div');
             row.className = 'filter-rule-row';
+            if (rule.disabled) row.classList.add('is-off');
+            if (filterEditingIndex === i) row.classList.add('is-editing');
+            const meta = document.createElement('div');
+            meta.className = 'filter-rule-meta';
+            const no = document.createElement('span');
+            no.className = 'filter-rule-no';
+            no.textContent = `规则 ${String(i + 1).padStart(2, '0')}`;
             const toggle = document.createElement('label');
-            toggle.className = 'filter-rule-toggle';
+            toggle.className = 'filter-rule-toggle rule-switch';
             const cb = document.createElement('input');
             cb.type = 'checkbox';
             cb.checked = !rule.disabled;
@@ -2139,54 +2198,61 @@
             const ts = document.createElement('span');
             ts.textContent = '启用';
             toggle.append(cb, ts);
+            meta.append(no, toggle);
             const pattern = document.createElement('div');
             pattern.className = 'filter-rule-pattern';
             pattern.textContent = rule.pattern;
+            const actions = document.createElement('div');
+            actions.className = 'filter-rule-actions';
+            const edit = document.createElement('button');
+            edit.type = 'button';
+            edit.className = 'rule-mini-btn filter-rule-edit-btn';
+            edit.dataset.filterRuleEdit = String(i);
+            edit.textContent = '编辑';
+            edit.setAttribute('aria-label', `编辑过滤规则 ${i + 1}`);
             const del = document.createElement('button');
             del.type = 'button';
-            del.className = 'filter-rule-del-btn';
+            del.className = 'rule-mini-btn filter-rule-del-btn';
             del.dataset.filterRuleDelete = String(i);
             del.textContent = '删除';
-            row.append(toggle, pattern, del);
+            del.setAttribute('aria-label', `删除过滤规则 ${i + 1}`);
+            actions.append(edit, del);
+            row.append(meta, pattern, actions);
             list.appendChild(row);
         });
     }
     function openFilterSheet() {
         closeShelfMenus();
-        $('filterRegexInput').value = '';
-        $('filterError').hidden = true;
-        $('filterError').textContent = '';
+        resetFilterEditor();
         renderFilterRulesList();
         $('filterMask').hidden = false;
         $('filterSheet').hidden = false;
         setTimeout(() => { try { $('filterRegexInput').focus(); } catch (e) { /* ignore */ } }, 120);
     }
     function closeFilterSheet() {
+        resetFilterEditor();
         $('filterMask').hidden = true;
         $('filterSheet').hidden = true;
-        $('filterError').hidden = true;
     }
     function saveFilterSheet() {
-        const result = validateStatusFilterLines($('filterRegexInput').value);
-        if (result.error) {
-            $('filterError').textContent = result.error;
-            $('filterError').hidden = false;
+        const pattern = String($('filterRegexInput').value || '').trim();
+        if (!pattern) { setFilterRuleError('请输入一条过滤规则'); return false; }
+        if (pattern.startsWith('#')) { setFilterRuleError('以 # 开头的内容会被当作注释，请输入一条正则过滤规则'); return false; }
+        try { new RegExp(pattern, 'g'); }
+        catch (e) { setFilterRuleError(`正则无效：${e.message}`); return false; }
+        const rules = loadStatusFilterRules();
+        const editing = filterEditingIndex >= 0 && filterEditingIndex < rules.length;
+        if (rules.some((r, i) => (!editing || i !== filterEditingIndex) && r.pattern === pattern)) {
+            setFilterRuleError('这条过滤规则已经存在');
             return false;
         }
-        if (!result.patterns.length) { toast('请输入一条过滤规则', 1800); return false; }
-        const rules = loadStatusFilterRules();
-        const existing = new Set(rules.map(r => r.pattern));
-        let added = 0;
-        for (const p of result.patterns) {
-            if (existing.has(p)) continue;
-            rules.push({ pattern: p, disabled: false }); existing.add(p); added++;
-        }
+        if (editing) rules[filterEditingIndex] = { ...rules[filterEditingIndex], pattern };
+        else rules.push({ pattern, disabled: false });
         try { saveStatusFilterRules(rules); }
         catch (e) { toast('过滤规则保存失败'); return false; }
-        $('filterRegexInput').value = '';
-        $('filterError').hidden = true;
+        resetFilterEditor();
         renderFilterRulesList();
-        toast(added ? `已添加 ${added} 条过滤规则` : '这些过滤规则已经存在', 2000);
+        toast(editing ? '已修改过滤规则' : '已添加过滤规则', 1800);
         return true;
     }
     function loadChapterTitleRegex() {
@@ -2307,36 +2373,47 @@
         list.replaceChildren();
         const appendRuleRow = (r, i) => {
             const row = document.createElement('div');
-            row.className = 'render-rule-row';
+            row.className = 'render-rule-row' + (r.disabled ? ' is-off' : '');
+            const no = document.createElement('span');
+            no.className = 'render-rule-index';
+            no.setAttribute('aria-hidden', 'true');
+            no.textContent = String(i + 1).padStart(2, '0');
             const info = document.createElement('div');
             info.className = 'render-rule-info';
             const nm = document.createElement('div');
             nm.className = 'render-rule-name';
-            nm.textContent = `${i + 1}. ${r.scriptName || '未命名'}${r.disabled ? '（停用）' : ''}`;
+            nm.textContent = r.scriptName || '未命名';
             const f = document.createElement('div');
+            f.className = 'render-rule-find';
             f.textContent = r.findRegex;
             info.append(nm, f);
+            const actions = document.createElement('div');
+            actions.className = 'render-rule-actions';
             const edit = document.createElement('button');
             edit.type = 'button';
-            edit.className = 'render-rule-edit-btn';
+            edit.className = 'rule-mini-btn render-rule-edit-btn';
             edit.dataset.renderRuleEdit = String(i);
             edit.textContent = '编辑';
+            edit.setAttribute('aria-label', `编辑渲染规则 ${r.scriptName || '未命名'}`);
             const del = document.createElement('button');
             del.type = 'button';
-            del.className = 'render-rule-del-btn';
+            del.className = 'rule-mini-btn render-rule-del-btn';
             del.dataset.renderRuleDelete = String(i);
             del.textContent = '删除';
+            del.setAttribute('aria-label', `删除渲染规则 ${r.scriptName || '未命名'}`);
             const toggle = document.createElement('label');
-            toggle.className = 'render-rule-toggle';
+            toggle.className = 'render-rule-toggle rule-switch';
             const cb = document.createElement('input');
             cb.type = 'checkbox';
             cb.dataset.renderRuleEnabled = String(i);
             cb.checked = !r.disabled;
             cb.setAttribute('aria-label', `启用规则 ${r.scriptName || '未命名'}`);
             const tspan = document.createElement('span');
-            tspan.textContent = '启用';
+            tspan.textContent = r.disabled ? '已停用' : '启用';
             toggle.append(cb, tspan);
-            row.append(info, toggle, edit, del);
+            actions.append(toggle, edit, del);
+            info.appendChild(actions);
+            row.append(no, info);
             list.appendChild(row);
         };
         const groups = Array.isArray(state.renderRuleGroups) ? state.renderRuleGroups : [];
@@ -2794,12 +2871,18 @@
         $('renderRuleDeleteBtn').addEventListener('click', () => deleteRenderRule(renderRuleEditIndex));
         $('filterClose').addEventListener('click', closeFilterSheet);
         $('filterMask').addEventListener('click', closeFilterSheet);
-        $('filterCancelBtn').addEventListener('click', closeFilterSheet);
+        $('filterCancelBtn').addEventListener('click', () => {
+            if (filterEditingIndex >= 0) { resetFilterEditor(); renderFilterRulesList(); }
+            else closeFilterSheet();
+        });
         $('filterSaveBtn').addEventListener('click', saveFilterSheet);
+        $('filterRegexInput').addEventListener('keydown', e => {
+            if (e.key === 'Enter') { e.preventDefault(); saveFilterSheet(); }
+        });
         $('filterClearBtn').addEventListener('click', () => {
+            if (!loadStatusFilterRules().length) return;
             try { saveStatusFilterRules([]); } catch (e) { toast('过滤规则保存失败'); return; }
-            $('filterRegexInput').value = '';
-            $('filterError').hidden = true;
+            resetFilterEditor();
             renderFilterRulesList();
             toast('已清空全部过滤规则', 1800);
         });
@@ -2815,6 +2898,8 @@
             toast(`已${cb.checked ? '启用' : '停用'}过滤规则`, 1600);
         });
         $('filterRulesList').addEventListener('click', e => {
+            const edit = e.target.closest?.('[data-filter-rule-edit]');
+            if (edit) { startFilterRuleEdit(Number(edit.dataset.filterRuleEdit)); return; }
             const del = e.target.closest?.('[data-filter-rule-delete]');
             if (!del) return;
             const rules = loadStatusFilterRules();
@@ -2822,6 +2907,8 @@
             if (!rules[idx]) return;
             rules.splice(idx, 1);
             try { saveStatusFilterRules(rules); } catch (e) { toast('过滤规则保存失败'); return; }
+            if (filterEditingIndex === idx) resetFilterEditor();
+            else if (filterEditingIndex > idx) filterEditingIndex--;
             renderFilterRulesList();
             toast('已删除过滤规则', 1600);
         });
