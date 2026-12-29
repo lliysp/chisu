@@ -157,7 +157,7 @@
             await kvSet(LS_BOOKMARKS + id, JSON.stringify(arr), '恢复书签');
         }
         if (data.settings && typeof data.settings === 'object') await kvSet(LS_SETTINGS, JSON.stringify(data.settings), '恢复设置');
-        if (typeof data.profileName === 'string') await kvSet(LS_PROFILE, JSON.stringify({ name: data.profileName.slice(0, 24) }), '恢复个人设置');
+        if (typeof data.profileName === 'string') await kvSet(LS_PROFILE, JSON.stringify({ name: data.profileName.slice(0, 24) }), '恢复设置中心');
         if (Array.isArray(data.groups)) await kvSet(LS_GROUPS, JSON.stringify(data.groups), '恢复分组');
         if (typeof data.shelfSort === 'string') await kvSet(LS_SHELF_SORT, data.shelfSort, '恢复书架排序');
         if (Array.isArray(data.statusFilters)) await kvSet(LS_STATUS_FILTERS, JSON.stringify(normalizeStatusFilterRules(data.statusFilters)), '恢复过滤规则');

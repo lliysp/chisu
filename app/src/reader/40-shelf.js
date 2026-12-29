@@ -10,7 +10,7 @@
         } catch (e) { state.profile.name = ''; }
     }
     function saveProfileSettings() {
-        kvSet(LS_PROFILE, JSON.stringify({ name: state.profile.name || '' }), '个人设置');
+        kvSet(LS_PROFILE, JSON.stringify({ name: state.profile.name || '' }), '设置中心');
     }
     function updateProfileUI() {
         const name = String(state.profile.name || '').trim();
@@ -27,7 +27,7 @@
             fb.textContent = fallback;
         }
         if ($('profileAvatarRemoveBtn')) $('profileAvatarRemoveBtn').hidden = !avatarUrl;
-        if ($('profileBtn')) $('profileBtn').setAttribute('aria-label', name ? `个人设置：${name}` : '个人设置');
+        if ($('profileBtn')) $('profileBtn').setAttribute('aria-label', name ? `设置中心：${name}` : '设置中心');
     }
     async function loadProfileAvatar() {
         try {
@@ -56,7 +56,7 @@
         saveProfileSettings();
         updateProfileUI();
         closeProfileSheet();
-        toast(state.profile.name ? `你好，${state.profile.name}` : '已保存个人设置', 1800);
+        toast(state.profile.name ? `你好，${state.profile.name}` : '已保存设置', 1800);
     }
     async function installProfileAvatar(file) {
         if (!file || !state.db) return;

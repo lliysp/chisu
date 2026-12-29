@@ -5,7 +5,7 @@
 (() => {
     'use strict';
 
-    const APP_VERSION = "1.9.1";
+    const APP_VERSION = "1.10.0";
     const $ = id => document.getElementById(id);
     const DB_NAME = 'srbook-reader';
     const DB_VER = 3;
@@ -381,7 +381,7 @@
         state.storageFailureAt = now;
         if (now - storageWarnAt < 6000) return;
         storageWarnAt = now;
-        toast(`写入失败：「${label}」没有保存。可能是本地存储空间不足，请到「个人设置 → 备份与恢复」查看占用`, 4600);
+        toast(`写入失败：「${label}」没有保存。可能是本地存储空间不足，请到「设置中心 → 备份与恢复」查看占用`, 4600);
     }
     let toastTimer = 0;
     function toast(message, ms = 2300) {
@@ -1286,7 +1286,7 @@
         } catch (e) { state.profile.name = ''; }
     }
     function saveProfileSettings() {
-        kvSet(LS_PROFILE, JSON.stringify({ name: state.profile.name || '' }), '个人设置');
+        kvSet(LS_PROFILE, JSON.stringify({ name: state.profile.name || '' }), '设置中心');
     }
     function updateProfileUI() {
         const name = String(state.profile.name || '').trim();
@@ -1303,7 +1303,7 @@
             fb.textContent = fallback;
         }
         if ($('profileAvatarRemoveBtn')) $('profileAvatarRemoveBtn').hidden = !avatarUrl;
-        if ($('profileBtn')) $('profileBtn').setAttribute('aria-label', name ? `个人设置：${name}` : '个人设置');
+        if ($('profileBtn')) $('profileBtn').setAttribute('aria-label', name ? `设置中心：${name}` : '设置中心');
     }
     async function loadProfileAvatar() {
         try {
@@ -1332,7 +1332,7 @@
         saveProfileSettings();
         updateProfileUI();
         closeProfileSheet();
-        toast(state.profile.name ? `你好，${state.profile.name}` : '已保存个人设置', 1800);
+        toast(state.profile.name ? `你好，${state.profile.name}` : '已保存设置', 1800);
     }
     async function installProfileAvatar(file) {
         if (!file || !state.db) return;
@@ -3072,7 +3072,7 @@
             await kvSet(LS_BOOKMARKS + id, JSON.stringify(arr), '恢复书签');
         }
         if (data.settings && typeof data.settings === 'object') await kvSet(LS_SETTINGS, JSON.stringify(data.settings), '恢复设置');
-        if (typeof data.profileName === 'string') await kvSet(LS_PROFILE, JSON.stringify({ name: data.profileName.slice(0, 24) }), '恢复个人设置');
+        if (typeof data.profileName === 'string') await kvSet(LS_PROFILE, JSON.stringify({ name: data.profileName.slice(0, 24) }), '恢复设置中心');
         if (Array.isArray(data.groups)) await kvSet(LS_GROUPS, JSON.stringify(data.groups), '恢复分组');
         if (typeof data.shelfSort === 'string') await kvSet(LS_SHELF_SORT, data.shelfSort, '恢复书架排序');
         if (Array.isArray(data.statusFilters)) await kvSet(LS_STATUS_FILTERS, JSON.stringify(normalizeStatusFilterRules(data.statusFilters)), '恢复过滤规则');
@@ -6146,7 +6146,8 @@
         const lower = query.toLowerCase();
         const matches = [];
         let total = 0;
-        if (!query || !state.book) return { matches, total, truncated: false };
+        const hitChapters = new Set();
+        if (!query || !state.book) return { matches, total, truncated: false, chapterCount: 0 };
         const MAX = 200;
         const chapterOnly = Boolean(options && options.chapterOnly);
         state.book.chapters.forEach((ch, ci) => {
@@ -6161,6 +6162,7 @@
                     let idx;
                     while ((idx = text.toLowerCase().indexOf(lower, from)) >= 0) {
                         total++;
+                        hitChapters.add(ci);
                         if (matches.length < MAX) {
                             const s = Math.max(0, idx - 28);
                             const e = Math.min(text.length, idx + query.length + 48);
@@ -6175,7 +6177,47 @@
                 }
             }
         });
-        return { matches, total, truncated: total > matches.length };
+        return { matches, total, truncated: total > matches.length, chapterCount: hitChapters.size };
+    }
+    function syncSearchInputState() {
+        const input = $('searchInput');
+        const clear = $('searchClearBtn');
+        if (clear && input) clear.hidden = !String(input.value || '').length;
+        const chapterOnly = Boolean($('searchChapterOnly') && $('searchChapterOnly').checked);
+        const all = $('searchScopeAll');
+        const current = $('searchScopeCurrent');
+        if (all) {
+            all.classList.toggle('is-on', !chapterOnly);
+            all.setAttribute('aria-pressed', String(!chapterOnly));
+        }
+        if (current) {
+            current.classList.toggle('is-on', chapterOnly);
+            current.setAttribute('aria-pressed', String(chapterOnly));
+        }
+    }
+    function setSearchScope(chapterOnly) {
+        const checkbox = $('searchChapterOnly');
+        if (!checkbox) return;
+        checkbox.checked = Boolean(chapterOnly);
+        syncSearchInputState();
+        if (searchTimer) clearTimeout(searchTimer);
+        searchTimer = setTimeout(renderSearchResults, 60);
+    }
+    function appendSearchBlank(list, mark, titleText, bodyText) {
+        const blank = document.createElement('div');
+        blank.className = 'search-blank';
+        const badge = document.createElement('span');
+        badge.className = 'search-blank-mark';
+        badge.setAttribute('aria-hidden', 'true');
+        badge.textContent = mark;
+        const title = document.createElement('p');
+        title.className = 'search-blank-title';
+        title.textContent = titleText;
+        const body = document.createElement('p');
+        body.className = 'search-blank-body';
+        body.textContent = bodyText;
+        blank.append(badge, title, body);
+        list.appendChild(blank);
     }
     function renderSearchResults() {
         const input = $('searchInput');
@@ -6186,43 +6228,83 @@
         list.replaceChildren();
         searchMatches = [];
         const chapterOnly = Boolean($('searchChapterOnly') && $('searchChapterOnly').checked);
-        if (!String(query || '').trim()) { meta.textContent = chapterOnly ? '输入关键词搜索当前章' : '输入关键词搜索全书'; return; }
+        syncSearchInputState();
+        if (!String(query || '').trim()) {
+            meta.textContent = chapterOnly ? '输入关键词搜索当前章' : '输入关键词搜索全书';
+            appendSearchBlank(list, '找', '在书里找一句话', '输入关键词，回看它在这本书里出现过的每一处。');
+            return;
+        }
         const res = searchBook(query, { chapterOnly });
         searchMatches = res.matches;
         searchLastTotal = res.total;
-        // 全书搜索保持 v1.0.9 以来的文案（「找到 N 处」），只在勾选「只搜当前章」时加范围前缀，兼容旧探针与肌肉记忆
+        list.scrollTop = 0;
         const scopeLabel = chapterOnly ? '当前章' : '';
-        meta.textContent = res.total
-            ? (`${scopeLabel}找到 ${res.total} 处` + (res.truncated ? `，显示前 ${res.matches.length} 处` : ''))
-            : `${scopeLabel}没有找到「${String(query).trim()}」`;
         if (!res.matches.length) {
-            const empty = document.createElement('p');
-            empty.className = 'search-result-empty';
-            empty.textContent = '换一个关键词试试。';
-            list.appendChild(empty);
+            meta.textContent = `${scopeLabel}没有找到「${String(query).trim()}」`;
+            appendSearchBlank(list, '空', '没有找到', chapterOnly ? '换一个关键词试试，或者切到「全书」再搜。' : '换一个短一点的关键词试试。');
             return;
         }
+        const summary = [`${scopeLabel}找到 ${res.total} 处`];
+        if (!chapterOnly && res.chapterCount) summary.push(`涉及 ${res.chapterCount} 章`);
+        if (res.truncated) summary.push(`显示前 ${res.matches.length} 处`);
+        meta.textContent = summary.join(' · ');
+        const groups = new Map();
         res.matches.forEach((m, i) => {
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = 'search-result';
-            btn.dataset.resultIndex = String(i);
-            const chapter = document.createElement('span');
-            chapter.className = 'search-result-chapter';
-            chapter.textContent = m.chapterTitle;
-            const snippet = document.createElement('span');
-            snippet.className = 'search-result-snippet';
-            if (m.matchIndex >= 0) {
-                const a = m.matchIndex, b = Math.min(m.snippet.length, a + m.queryLength);
-                if (a > 0) snippet.appendChild(document.createTextNode(m.snippet.slice(0, a)));
-                const mark = document.createElement('mark');
-                mark.textContent = m.snippet.slice(a, b);
-                snippet.appendChild(mark);
-                if (b < m.snippet.length) snippet.appendChild(document.createTextNode(m.snippet.slice(b)));
-            } else snippet.textContent = m.snippet;
-            btn.append(chapter, snippet);
-            list.appendChild(btn);
+            let group = groups.get(m.chapter);
+            if (!group) {
+                group = { title: m.chapterTitle, items: [] };
+                groups.set(m.chapter, group);
+            }
+            group.items.push({ m, i, n: group.items.length + 1 });
         });
+        const frag = document.createDocumentFragment();
+        for (const group of groups.values()) {
+            const section = document.createElement('section');
+            section.className = 'search-group';
+            const head = document.createElement('div');
+            head.className = 'search-group-head';
+            const title = document.createElement('span');
+            title.className = 'search-group-title';
+            title.textContent = group.title;
+            const count = document.createElement('span');
+            count.className = 'search-group-count';
+            count.textContent = `${group.items.length} 处`;
+            head.append(title, count);
+            const items = document.createElement('div');
+            items.className = 'search-group-list';
+            for (const { m, i, n } of group.items) {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'search-result';
+                btn.dataset.resultIndex = String(i);
+                btn.setAttribute('aria-label', `第 ${n} 处：${m.snippet}`);
+                const metaRow = document.createElement('span');
+                metaRow.className = 'search-result-meta';
+                const order = document.createElement('span');
+                order.className = 'search-result-order';
+                order.textContent = `第 ${n} 处`;
+                const go = document.createElement('span');
+                go.className = 'search-result-go';
+                go.setAttribute('aria-hidden', 'true');
+                go.textContent = '›';
+                metaRow.append(order, go);
+                const snippet = document.createElement('span');
+                snippet.className = 'search-result-snippet';
+                if (m.matchIndex >= 0) {
+                    const a = m.matchIndex, b = Math.min(m.snippet.length, a + m.queryLength);
+                    if (a > 0) snippet.appendChild(document.createTextNode(m.snippet.slice(0, a)));
+                    const mark = document.createElement('mark');
+                    mark.textContent = m.snippet.slice(a, b);
+                    snippet.appendChild(mark);
+                    if (b < m.snippet.length) snippet.appendChild(document.createTextNode(m.snippet.slice(b)));
+                } else snippet.textContent = m.snippet;
+                btn.append(metaRow, snippet);
+                items.appendChild(btn);
+            }
+            section.append(head, items);
+            frag.appendChild(section);
+        }
+        list.appendChild(frag);
     }
     function openSearch() {
         if (!state.book || state.animating) return;
@@ -7318,9 +7400,19 @@
         $('searchClose').addEventListener('click', closeSearch);
         $('searchMask').addEventListener('click', closeSearch);
         $('searchInput').addEventListener('input', () => {
+            syncSearchInputState();
             if (searchTimer) clearTimeout(searchTimer);
             searchTimer = setTimeout(renderSearchResults, 110);
         });
+        $('searchClearBtn').addEventListener('click', () => {
+            $('searchInput').value = '';
+            syncSearchInputState();
+            if (searchTimer) clearTimeout(searchTimer);
+            $('searchInput').focus();
+            renderSearchResults();
+        });
+        $('searchScopeAll').addEventListener('click', () => setSearchScope(false));
+        $('searchScopeCurrent').addEventListener('click', () => setSearchScope(true));
         $('searchResults').addEventListener('click', e => {
             const btn = e.target.closest('.search-result');
             if (!btn || btn.dataset.resultIndex == null) return;

@@ -46,7 +46,7 @@
         state.storageFailureAt = now;
         if (now - storageWarnAt < 6000) return;
         storageWarnAt = now;
-        toast(`写入失败：「${label}」没有保存。可能是本地存储空间不足，请到「个人设置 → 备份与恢复」查看占用`, 4600);
+        toast(`写入失败：「${label}」没有保存。可能是本地存储空间不足，请到「设置中心 → 备份与恢复」查看占用`, 4600);
     }
     let toastTimer = 0;
     function toast(message, ms = 2300) {

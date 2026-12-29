@@ -18,7 +18,7 @@
   <section id="shelfView" class="view">
     <header class="shelf-head">
       <div class="brand">
-        <button id="profileBtn" class="brand-avatar" type="button" aria-label="个人设置">
+  <button id="profileBtn" class="brand-avatar" type="button" aria-label="设置中心">
           <img id="profileAvatarImg" alt="" hidden draggable="false">
           <span id="profileAvatarFallback" aria-hidden="true">我</span>
         </button>
@@ -547,13 +547,27 @@
   <div id="searchMask" class="mask" hidden></div>
   <section id="searchSheet" class="sheet search-sheet" hidden aria-label="全文搜索">
     <div class="sheet-grab" aria-hidden="true"></div>
-    <div class="sheet-head">
-      <h3>全文搜索</h3>
-      <button id="searchClose" class="icon-btn" type="button" aria-label="关闭全文搜索">×</button>
+    <div class="sheet-head search-head">
+      <div class="search-head-copy">
+        <span class="search-kicker">在书里找</span>
+        <h3>全文搜索</h3>
+      </div>
+      <button id="searchClose" class="icon-btn settings-close" type="button" aria-label="关闭全文搜索">×</button>
     </div>
-    <div class="search-bar">
-      <input id="searchInput" class="search-input" type="search" placeholder="输入关键词搜索全书…" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="搜索关键词">
-      <label class="toggle-line search-scope"><input id="searchChapterOnly" type="checkbox"><span>只搜当前章</span></label>
+    <div class="search-controls">
+      <label class="search-field" for="searchInput">
+        <span class="search-field-mark" aria-hidden="true"></span>
+        <input id="searchInput" class="search-input" type="search" placeholder="输入关键词，在书里找一找…" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="搜索关键词">
+        <button id="searchClearBtn" class="search-clear-btn" type="button" aria-label="清空搜索" hidden>×</button>
+      </label>
+      <div class="search-scope-row">
+        <span class="search-scope-label">搜索范围</span>
+        <div id="searchScopeSeg" class="search-scope-seg" role="group" aria-label="搜索范围">
+          <button id="searchScopeAll" class="is-on" type="button" data-search-scope="all" aria-pressed="true">全书</button>
+          <button id="searchScopeCurrent" type="button" data-search-scope="chapter" aria-pressed="false">当前章</button>
+        </div>
+        <input id="searchChapterOnly" type="checkbox" hidden>
+      </div>
     </div>
     <div id="searchMeta" class="search-meta">输入关键词搜索全书</div>
     <div id="searchResults" class="search-results" role="list"></div>
@@ -594,35 +608,69 @@
   </section>
 
   <div id="profileMask" class="mask" hidden></div>
-  <section id="profileSheet" class="sheet profile-sheet" hidden aria-label="个人设置">
+  <section id="profileSheet" class="sheet profile-sheet" hidden aria-label="设置中心">
     <div class="sheet-grab" aria-hidden="true"></div>
-    <div class="sheet-head">
-      <h3>个人设置</h3>
-      <button id="profileClose" class="icon-btn" type="button" aria-label="关闭个人设置">×</button>
-    </div>
-    <div class="profile-avatar-row">
-      <div id="profileAvatarPreview" class="profile-avatar-preview">
-        <img id="profileAvatarPreviewImg" alt="" hidden draggable="false">
-        <span id="profileAvatarPreviewFallback" aria-hidden="true">我</span>
+    <div class="sheet-head settings-head profile-head">
+      <div class="settings-head-copy">
+        <span class="profile-kicker">尺素</span>
+        <h3>设置中心</h3>
+        <p class="settings-lead">资料、规则与备份，都只存在本机。</p>
       </div>
-      <div class="profile-avatar-actions">
-        <button id="profileAvatarChooseBtn" class="plain-btn" type="button">选择头像…</button>
-        <button id="profileAvatarRemoveBtn" class="plain-btn quiet" type="button" hidden>移除头像</button>
-        <input id="profileAvatarFile" type="file" accept="image/*" hidden>
-      </div>
+      <button id="profileClose" class="icon-btn settings-close" type="button" aria-label="关闭设置中心">×</button>
     </div>
-    <label class="profile-field-label" for="profileNameInput">昵称</label>
-    <input id="profileNameInput" class="rename-input profile-name-input" type="text" maxlength="24" placeholder="给自己起个名字（可留空）" autocomplete="off" aria-label="昵称">
-    <button id="profileFilterBtn" class="profile-row-btn" type="button"><span>导入过滤规则</span><span aria-hidden="true">›</span></button>
-    <button id="profileRenderRulesBtn" class="profile-row-btn" type="button"><span>自定义渲染规则（正则 JSON）</span><span aria-hidden="true">›</span></button>
-    <button id="profileChapterTitleRuleBtn" class="profile-row-btn" type="button"><span>章节名提取正则</span><span aria-hidden="true">›</span></button>
-    <button id="profileBackupBtn" class="profile-row-btn" type="button"><span>备份与恢复</span><span aria-hidden="true">›</span></button>
-    <button id="profileUpdateBtn" class="profile-row-btn" type="button"><span>检查更新</span><span id="profileUpdateVersion" class="profile-row-note"></span><span aria-hidden="true">›</span></button>
-    <div class="setting-hint">头像和昵称只保存在这台手机本地。选择头像后立即保存；昵称点「保存」生效。检查更新时才会访问 GitHub。</div>
-    <div class="sheet-actions">
-      <span class="sheet-actions-spacer"></span>
+    <div class="profile-body">
+      <section class="profile-hero-card">
+        <div class="profile-avatar-row">
+          <div id="profileAvatarPreview" class="profile-avatar-preview">
+            <img id="profileAvatarPreviewImg" alt="" hidden draggable="false">
+            <span id="profileAvatarPreviewFallback" aria-hidden="true">我</span>
+          </div>
+          <div class="profile-avatar-actions">
+            <button id="profileAvatarChooseBtn" class="plain-btn" type="button">选择头像…</button>
+            <button id="profileAvatarRemoveBtn" class="plain-btn quiet" type="button" hidden>移除头像</button>
+            <input id="profileAvatarFile" type="file" accept="image/*" hidden>
+          </div>
+        </div>
+        <label class="profile-field-label" for="profileNameInput">昵称</label>
+        <input id="profileNameInput" class="rename-input profile-name-input" type="text" maxlength="24" placeholder="给自己起个名字（可留空）" autocomplete="off" aria-label="昵称">
+      </section>
+      <div class="profile-section-label">规则与数据</div>
+      <div class="profile-menu-card">
+        <button id="profileFilterBtn" class="profile-row-btn" type="button">
+          <span class="profile-row-mark" aria-hidden="true">滤</span>
+          <span class="profile-row-copy"><span class="profile-row-title">导入过滤规则</span><span class="profile-row-desc">导入时自动去掉固定文本</span></span>
+          <span class="profile-row-arrow" aria-hidden="true">›</span>
+        </button>
+        <button id="profileRenderRulesBtn" class="profile-row-btn" type="button">
+          <span class="profile-row-mark" aria-hidden="true">渲</span>
+          <span class="profile-row-copy"><span class="profile-row-title">自定义渲染规则</span><span class="profile-row-desc">用正则 JSON 把文字变成自定义 HTML</span></span>
+          <span class="profile-row-arrow" aria-hidden="true">›</span>
+        </button>
+        <button id="profileChapterTitleRuleBtn" class="profile-row-btn" type="button">
+          <span class="profile-row-mark" aria-hidden="true">章</span>
+          <span class="profile-row-copy"><span class="profile-row-title">章节名提取正则</span><span class="profile-row-desc">从正文标题抽取章节名</span></span>
+          <span class="profile-row-arrow" aria-hidden="true">›</span>
+        </button>
+        <button id="profileBackupBtn" class="profile-row-btn" type="button">
+          <span class="profile-row-mark" aria-hidden="true">备</span>
+          <span class="profile-row-copy"><span class="profile-row-title">备份与恢复</span><span class="profile-row-desc">换手机、清数据前先留一份</span></span>
+          <span class="profile-row-arrow" aria-hidden="true">›</span>
+        </button>
+      </div>
+      <div class="profile-section-label">应用</div>
+      <div class="profile-menu-card">
+        <button id="profileUpdateBtn" class="profile-row-btn" type="button">
+          <span class="profile-row-mark" aria-hidden="true">更</span>
+          <span class="profile-row-copy"><span class="profile-row-title">检查更新</span><span class="profile-row-desc">只在你主动点击时访问 GitHub</span></span>
+          <span id="profileUpdateVersion" class="profile-row-note"></span>
+          <span class="profile-row-arrow" aria-hidden="true">›</span>
+        </button>
+      </div>
+      <p class="profile-privacy">头像和昵称只保存在这台手机本地。选择头像后立即保存；昵称点「保存昵称」生效。检查更新时才会访问 GitHub。</p>
+    </div>
+    <div class="profile-foot">
       <button id="profileCancelBtn" class="plain-btn" type="button">取消</button>
-      <button id="profileSaveBtn" class="plain-btn primary" type="button">保存</button>
+      <button id="profileSaveBtn" class="plain-btn primary" type="button">保存昵称</button>
     </div>
   </section>
 

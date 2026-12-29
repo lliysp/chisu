@@ -594,9 +594,19 @@
         $('searchClose').addEventListener('click', closeSearch);
         $('searchMask').addEventListener('click', closeSearch);
         $('searchInput').addEventListener('input', () => {
+            syncSearchInputState();
             if (searchTimer) clearTimeout(searchTimer);
             searchTimer = setTimeout(renderSearchResults, 110);
         });
+        $('searchClearBtn').addEventListener('click', () => {
+            $('searchInput').value = '';
+            syncSearchInputState();
+            if (searchTimer) clearTimeout(searchTimer);
+            $('searchInput').focus();
+            renderSearchResults();
+        });
+        $('searchScopeAll').addEventListener('click', () => setSearchScope(false));
+        $('searchScopeCurrent').addEventListener('click', () => setSearchScope(true));
         $('searchResults').addEventListener('click', e => {
             const btn = e.target.closest('.search-result');
             if (!btn || btn.dataset.resultIndex == null) return;
