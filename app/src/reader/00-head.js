@@ -104,9 +104,12 @@
     const TOC_LONG_PRESS_MOVE = 10;
     let tocLongPress = null;
     let tocSuppressClickUntil = 0;
+    let tocMenuAnchor = null;
+    let tocMenuItemIndex = -1;
     let renameTargetId = '';
     let chapterRenameIndex = -1;
     let chapterDeleteIndex = -1;
+    let chapterBatchDeleteIndices = [];
     let groupEditingId = '';
     let groupBookTargets = [];
     let renderRuleEditIndex = -1;

@@ -84,9 +84,39 @@
     }
 
     /* ───────────────────────── 目录 ───────────────────────── */
+    function closeTocItemMenu() {
+        const menu = $('tocItemMenu');
+        if (menu) menu.hidden = true;
+        const anchor = tocMenuAnchor;
+        if (anchor && anchor.isConnected) anchor.setAttribute('aria-expanded', 'false');
+        tocMenuAnchor = null;
+        tocMenuItemIndex = -1;
+    }
+    function openTocItemMenu(idx, anchor) {
+        if (!state.book || state.mergeMode || !anchor || !Number.isInteger(idx) || !state.book.chapters[idx]) return;
+        if (tocMenuAnchor === anchor && !$('tocItemMenu').hidden) { closeTocItemMenu(); return; }
+        closeTocItemMenu();
+        tocMenuAnchor = anchor;
+        tocMenuItemIndex = idx;
+        const menu = $('tocItemMenu');
+        const deleteAction = $('tocItemMenuDelete');
+        deleteAction.disabled = state.book.chapters.length <= 1;
+        deleteAction.title = deleteAction.disabled ? '至少保留一章' : '';
+        menu.hidden = false;
+        anchor.setAttribute('aria-expanded', 'true');
+        const rect = anchor.getBoundingClientRect();
+        const mw = menu.offsetWidth;
+        const mh = menu.offsetHeight;
+        const left = Math.max(8, Math.min(rect.right - mw, window.innerWidth - mw - 8));
+        let top = rect.bottom + 4;
+        if (top + mh > window.innerHeight - 8) top = Math.max(8, rect.top - mh - 4);
+        menu.style.left = left + 'px';
+        menu.style.top = top + 'px';
+    }
     function renderToc() {
         if (!state.book) return;
         cancelTocLongPress();
+        closeTocItemMenu();
         const book = state.book;
         const bookmarksTab = state.tocTab === 'bookmarks';
         if (bookmarksTab && state.mergeMode) {
@@ -97,7 +127,7 @@
         const chars = bookChaptersChars(book.chapters);
         $('tocCount').textContent = bookmarksTab
             ? (state.bookmarks.length ? `${state.bookmarks.length} 个书签` : '还没有书签')
-            : (state.mergeMode ? `共 ${book.chapters.length} 章 · 点选要合并的章节` : `${book.chapters.length} 章 · 约 ${formatCount(chars)} 字`);
+            : (state.mergeMode ? `共 ${book.chapters.length} 章 · 点选章节后可合并或批量删除` : `${book.chapters.length} 章 · 约 ${formatCount(chars)} 字`);
         $('tocTabChapters').classList.toggle('is-on', !bookmarksTab);
         $('tocTabBookmarks').classList.toggle('is-on', bookmarksTab);
         $('tocTabChapters').setAttribute('aria-selected', bookmarksTab ? 'false' : 'true');
@@ -106,7 +136,7 @@
         $('tocTools').hidden = bookmarksTab;
         if ($('tocLongPressHint')) $('tocLongPressHint').hidden = bookmarksTab || state.mergeMode;
         $('tocList').hidden = bookmarksTab;
-        $('tocMergeBtn').textContent = state.mergeMode ? '退出合并' : '合并章节';
+        $('tocMergeBtn').textContent = state.mergeMode ? '退出多选' : '多选';
         $('tocMergeBtn').classList.toggle('is-on', state.mergeMode);
         $('tocMergeHint').hidden = bookmarksTab || !state.mergeMode;
         $('tocMergeBar').hidden = bookmarksTab || !state.mergeMode;
@@ -122,7 +152,7 @@
             const isSelected = state.mergeMode && state.mergeSelected.has(i);
             btn.className = 'toc-item' + (i === state.chapter ? ' is-active' : '') + (isSelected ? ' is-selected' : '');
             btn.dataset.chapter = String(i);
-            btn.title = '长按重命名本章';
+            btn.title = '长按可多选';
             if (state.mergeMode) {
                 btn.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
                 const check = document.createElement('span');
@@ -146,15 +176,20 @@
             copy.append(tt, meta);
             btn.append(idx, copy);
             row.appendChild(btn);
-            const deleteBtn = document.createElement('button');
-            deleteBtn.type = 'button';
-            deleteBtn.className = 'toc-delete-btn';
-            deleteBtn.dataset.tocDelete = String(i);
-            deleteBtn.textContent = '删除';
-            deleteBtn.title = '删除本章';
-            deleteBtn.setAttribute('aria-label', `删除章节：${getChapterTitle(ch, i)}`);
-            deleteBtn.hidden = state.mergeMode || book.chapters.length <= 1;
-            row.appendChild(deleteBtn);
+            const menuBtn = document.createElement('button');
+            menuBtn.type = 'button';
+            menuBtn.className = 'toc-menu-btn';
+            menuBtn.dataset.tocMenu = String(i);
+            menuBtn.setAttribute('aria-label', `章节操作：${getChapterTitle(ch, i)}`);
+            menuBtn.setAttribute('aria-haspopup', 'menu');
+            menuBtn.setAttribute('aria-expanded', 'false');
+            const dots = document.createElement('span');
+            dots.className = 'toc-menu-dots';
+            dots.setAttribute('aria-hidden', 'true');
+            dots.append(document.createElement('i'), document.createElement('i'));
+            menuBtn.appendChild(dots);
+            menuBtn.hidden = state.mergeMode;
+            row.appendChild(menuBtn);
             frag.appendChild(row);
         });
         list.appendChild(frag);
@@ -194,13 +229,14 @@
     }
     function closeToc() {
         cancelTocLongPress();
+        closeTocItemMenu();
         $('tocMask').hidden = true;
         $('tocDrawer').hidden = true;
         state.mergeMode = false;
         state.mergeSelected.clear();
         if (state.book && !$('readerView').hidden && state.chromeVisible && $('settingsSheet').hidden) setChromeVisible(false);
     }
-    /* ── v1.2.2 目录长按重命名：按住约 0.5 秒，可取消/不干扰正常轻点与滚动 ── */
+    /* ── v1.8.0 目录长按：按住约 0.5 秒进入多选，不干扰正常轻点与滚动 ── */
     function cancelTocLongPress() {
         if (!tocLongPress) return;
         if (tocLongPress.timer) clearTimeout(tocLongPress.timer);
@@ -222,11 +258,13 @@
             if (tocLongPress !== press) return;
             press.timer = 0;
             press.el.classList.remove('is-pressing');
-            // 计时到点时再确认：目录仍开着、还是同一本书、没切进合并/重命名状态
+            // 计时到点时再确认：目录仍开着、还是同一本书、没切进多选或重命名状态
             if (!state.book || state.mergeMode || $('tocDrawer').hidden || !state.book.chapters[idx]) { tocLongPress = null; return; }
             if (!$('chapterRenameSheet').hidden) { tocLongPress = null; return; }
             press.triggered = true;
-            openChapterRenameSheet(idx);
+            enterTocSelection(idx);
+            // renderToc 会重建列表并清掉正在按住的项；保留 press 到 pointerup，才能在抬手时吞掉补发的 click
+            tocLongPress = press;
         }, TOC_LONG_PRESS_MS);
         tocLongPress = press;
     }
@@ -239,7 +277,7 @@
         const press = tocLongPress;
         if (!press || (e && e.pointerId !== undefined && e.pointerId !== press.pointerId)) return;
         if (press.triggered) {
-            // 长按已经打开重命名面板：抬起手指后浏览器可能再补发一次 click（落在面板蒙层上会立刻关掉面板），捕获阶段吞掉它
+            // 长按进入多选后，抬起手指可能再补发一次 click；捕获阶段吞掉它，避免立刻取消选中
             tocSuppressClickUntil = Date.now() + 380;
         }
         cancelTocLongPress();
@@ -252,6 +290,7 @@
         const count = state.mergeSelected.size;
         $('tocMergeCount').textContent = `已选 ${count} 章`;
         $('tocMergeConfirm').disabled = count < 2;
+        $('tocBatchDeleteBtn').disabled = count < 1;
         $('tocList').querySelectorAll('.toc-item').forEach(btn => {
             const i = Number(btn.dataset.chapter);
             const on = state.mergeMode && state.mergeSelected.has(i);
@@ -268,6 +307,18 @@
         requestAnimationFrame(() => {
             const active = $('tocList').querySelector('.toc-item.is-active');
             if (active) active.scrollIntoView({ block: 'center' });
+        });
+    }
+    function enterTocSelection(idx) {
+        if (!state.book || !Number.isInteger(idx) || !state.book.chapters[idx]) return;
+        state.tocTab = 'chapters';
+        state.mergeMode = true;
+        state.mergeSelected.clear();
+        state.mergeSelected.add(idx);
+        renderToc();
+        requestAnimationFrame(() => {
+            const row = $('tocList').querySelector(`.toc-item[data-chapter="${idx}"]`);
+            if (row) row.scrollIntoView({ block: 'nearest' });
         });
     }
     function toggleTocSelection(idx) {
@@ -381,6 +432,41 @@
         $('tocMergeBtn').addEventListener('click', () => setMergeMode(!state.mergeMode));
         $('tocMergeCancel').addEventListener('click', () => { if (state.mergeMode) setMergeMode(false); });
         $('tocMergeConfirm').addEventListener('click', () => { void mergeSelectedChapters(); });
+        $('tocBatchDeleteBtn').addEventListener('click', () => {
+            if (!state.book || !state.mergeMode) return;
+            const indices = [...state.mergeSelected]
+                .filter(i => Number.isInteger(i) && state.book.chapters[i])
+                .sort((a, b) => a - b);
+            if (!indices.length) return;
+            if (state.book.chapters.length - indices.length < 1) {
+                toast('至少保留一章，不能全部删除', 2600);
+                return;
+            }
+            openChapterBatchDeleteSheet(indices);
+        });
+        $('tocItemMenuRename').addEventListener('click', () => {
+            const idx = tocMenuItemIndex;
+            closeTocItemMenu();
+            if (!state.book || !Number.isInteger(idx) || !state.book.chapters[idx]) return;
+            openChapterRenameSheet(idx);
+        });
+        $('tocItemMenuDelete').addEventListener('click', () => {
+            const idx = tocMenuItemIndex;
+            closeTocItemMenu();
+            if (!state.book || !Number.isInteger(idx) || !state.book.chapters[idx]) return;
+            if (state.book.chapters.length <= 1) {
+                toast('至少保留一章，不能删除最后一章', 2400);
+                return;
+            }
+            closeToc();
+            openChapterDeleteSheet(idx);
+        });
+        document.addEventListener('pointerdown', e => {
+            if ($('tocItemMenu').hidden) return;
+            if (e.target.closest?.('#tocItemMenu, .toc-menu-btn')) return;
+            closeTocItemMenu();
+        }, true);
+        $('tocList').addEventListener('scroll', closeTocItemMenu, { passive: true });
         $('tocList').addEventListener('pointerdown', beginTocLongPress);
         document.addEventListener('pointermove', moveTocLongPress);
         document.addEventListener('pointerup', endTocLongPress);
@@ -394,15 +480,14 @@
             e.stopPropagation();
         }, true);
         $('tocList').addEventListener('click', e => {
-            const deleteBtn = e.target.closest?.('.toc-delete-btn');
-            if (deleteBtn) {
+            const menuBtn = e.target.closest?.('.toc-menu-btn');
+            if (menuBtn) {
                 e.preventDefault();
                 e.stopPropagation();
                 if (state.mergeMode || !state.book) return;
-                const idx = Number(deleteBtn.dataset.tocDelete);
+                const idx = Number(menuBtn.dataset.tocMenu);
                 if (!Number.isInteger(idx) || !state.book.chapters[idx]) return;
-                closeToc();
-                openChapterDeleteSheet(idx);
+                openTocItemMenu(idx, menuBtn);
                 return;
             }
             const btn = e.target.closest('.toc-item');

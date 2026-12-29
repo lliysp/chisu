@@ -95,6 +95,7 @@
 
     // Android 返回键：返回 '1' 表示页面自己处理了
     window.__readerBack = function () {
+        if (!$('tocItemMenu').hidden) { closeTocItemMenu(); return '1'; }
         if (!$('importSheet').hidden) { closeImportSheet(); return '1'; }
         if (!$('importReportSheet').hidden) { hideImportReport(); return '1'; }
         if (!$('backupSheet').hidden) { closeBackupSheet(); return '1'; }

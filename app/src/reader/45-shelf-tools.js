@@ -35,7 +35,7 @@
         if (mids.length) return mids.join('|');
         return 'h' + hashStr(JSON.stringify((ch && ch.blocks) || [])).toString(36);
     }
-    /** 删除整章：至少保留一章；清理该章的划线、备注、书签和原文缓存，后面的章节索引整体前移。 */
+    /** 删除章节：至少保留一章；清理被删章的划线、备注、书签和原文缓存，后面的章节索引整体前移。 */
     function openChapterDeleteSheet(index = state.chapter) {
         if (typeof index !== 'number' || !Number.isFinite(index)) index = state.chapter;
         index = Math.floor(index);
@@ -47,8 +47,35 @@
         }
         closeReaderMenu();
         chapterDeleteIndex = index;
+        chapterBatchDeleteIndices = [];
         const title = getChapterTitle(book.chapters[index], index);
+        $('chapterDeleteTitle').textContent = '删除本章？';
+        $('chapterDeleteConfirm').textContent = '删除本章';
+        $('chapterDeleteSheet').setAttribute('aria-label', '删除本章');
         $('chapterDeleteHint').textContent = `将删除「${title}」，连同这一章的划线、备注和书签。删除后无法撤销。`;
+        $('chapterDeleteMask').hidden = false;
+        $('chapterDeleteSheet').hidden = false;
+        return true;
+    }
+    function openChapterBatchDeleteSheet(indices) {
+        const book = state.book;
+        if (!book || !Array.isArray(book.chapters)) return false;
+        const list = Array.from(new Set((indices || [])
+            .filter(i => Number.isInteger(i) && i >= 0 && i < book.chapters.length)))
+            .sort((a, b) => a - b);
+        if (!list.length) return false;
+        if (book.chapters.length - list.length < 1) {
+            toast('至少保留一章，不能全部删除', 2600);
+            return false;
+        }
+        if (list.length === 1) return openChapterDeleteSheet(list[0]);
+        closeReaderMenu();
+        chapterDeleteIndex = -1;
+        chapterBatchDeleteIndices = list;
+        $('chapterDeleteTitle').textContent = `删除 ${list.length} 章？`;
+        $('chapterDeleteHint').textContent = `将删除选中的 ${list.length} 章，连同这些章节里的划线、备注和书签。删除后无法撤销。`;
+        $('chapterDeleteConfirm').textContent = `删除 ${list.length} 章`;
+        $('chapterDeleteSheet').setAttribute('aria-label', '删除选中的章节');
         $('chapterDeleteMask').hidden = false;
         $('chapterDeleteSheet').hidden = false;
         return true;
@@ -57,38 +84,52 @@
         $('chapterDeleteMask').hidden = true;
         $('chapterDeleteSheet').hidden = true;
         chapterDeleteIndex = -1;
+        chapterBatchDeleteIndices = [];
+        $('chapterDeleteTitle').textContent = '删除本章？';
+        $('chapterDeleteConfirm').textContent = '删除本章';
+        $('chapterDeleteSheet').setAttribute('aria-label', '删除本章');
     }
     async function confirmDeleteChapter() {
         const oldBook = state.book;
-        const idx = chapterDeleteIndex;
-        if (!oldBook || !Array.isArray(oldBook.chapters) || !oldBook.chapters[idx]) { closeChapterDeleteSheet(); return false; }
-        if (oldBook.chapters.length <= 1) { toast('至少保留一章，不能删除最后一章', 2400); closeChapterDeleteSheet(); return false; }
+        if (!oldBook || !Array.isArray(oldBook.chapters)) { closeChapterDeleteSheet(); return false; }
+        const requested = chapterBatchDeleteIndices.length ? chapterBatchDeleteIndices : [chapterDeleteIndex];
+        const indices = Array.from(new Set(requested
+            .filter(i => Number.isInteger(i) && i >= 0 && i < oldBook.chapters.length)))
+            .sort((a, b) => a - b);
+        if (!indices.length) { closeChapterDeleteSheet(); return false; }
+        if (oldBook.chapters.length <= indices.length) {
+            toast(oldBook.chapters.length <= 1 ? '至少保留一章，不能删除最后一章' : '至少保留一章，不能全部删除', 2600);
+            closeChapterDeleteSheet();
+            return false;
+        }
         if (state.animating) { toast('正在翻页，请稍后再试', 1600); return false; }
         const oldChapter = state.chapter;
-        const lastAfterDelete = oldBook.chapters.length - 2;
-        const target = oldChapter > idx ? oldChapter - 1 : oldChapter === idx ? Math.min(idx, lastAfterDelete) : oldChapter;
-        const removedChapter = oldBook.chapters[idx];
-        const removedTitle = getChapterTitle(removedChapter, idx);
+        const removedSet = new Set(indices);
+        const removedTitles = [];
         const removedMids = new Set();
         const removedBids = new Set();
-        for (const b of (removedChapter.blocks || [])) {
-            if (!b) continue;
-            if (b.mid) removedMids.add(b.mid);
-            if (b.bid) removedBids.add(b.bid);
+        for (const idx of indices) {
+            const removedChapter = oldBook.chapters[idx];
+            removedTitles.push(getChapterTitle(removedChapter, idx));
+            for (const b of (removedChapter.blocks || [])) {
+                if (!b) continue;
+                if (b.mid) removedMids.add(b.mid);
+                if (b.bid) removedBids.add(b.bid);
+            }
         }
         for (const mid of removedMids) {
             const entry = oldBook.versions && oldBook.versions[mid];
             if (!entry || !Array.isArray(entry.versions)) continue;
             for (const version of entry.versions) for (const b of (version && version.blocks) || []) if (b && b.bid) removedBids.add(b.bid);
         }
-        const chapters = oldBook.chapters.filter((_, i) => i !== idx);
+        const chapters = oldBook.chapters.filter((_, i) => !removedSet.has(i));
         const remainingMids = new Set();
         for (const ch of chapters) for (const b of (ch.blocks || [])) if (b && b.mid) remainingMids.add(b.mid);
         const newBook = { ...oldBook, chapters };
         renumberAutoTitles(newBook.chapters);
         newBook.deletedChapterKeys = Array.from(new Set([
             ...(Array.isArray(oldBook.deletedChapterKeys) ? oldBook.deletedChapterKeys : []),
-            chapterSignature(removedChapter),
+            ...indices.map(i => chapterSignature(oldBook.chapters[i])),
         ]));
         if (oldBook.messageSources && typeof oldBook.messageSources === 'object') {
             const sources = {};
@@ -118,8 +159,14 @@
             if (hidden.length) newBook.hiddenUserMids = hidden; else delete newBook.hiddenUserMids;
         }
         const nextBookmarks = state.bookmarks
-            .filter(b => b.chapter !== idx)
-            .map(b => b.chapter > idx ? { ...b, chapter: b.chapter - 1 } : b);
+            .filter(b => !removedSet.has(b.chapter))
+            .map(b => {
+                const shift = indices.filter(i => i < b.chapter).length;
+                return shift ? { ...b, chapter: b.chapter - shift } : b;
+            });
+        const removedBefore = indices.filter(i => i < oldChapter).length;
+        // 当前章被删时把同一新下标当作后继章；若已超出末尾，clamp 回最后一章。
+        const target = clamp(oldChapter - removedBefore, 0, chapters.length - 1);
         const ok = await commitBookChange(newBook, { render: false });
         if (!ok) return false;
         state.chapter = target;
@@ -134,7 +181,7 @@
         if (!$('tocDrawer').hidden) renderToc();
         updateBookmarkUI();
         closeChapterDeleteSheet();
-        toast(`已删除「${removedTitle}」`, 2400);
+        toast(indices.length === 1 ? `已删除「${removedTitles[0]}」` : `已删除 ${indices.length} 章`, 2400);
         return true;
     }
     function openRenameSheet(id) {
