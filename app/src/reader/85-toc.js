@@ -553,6 +553,8 @@
         $('annotEditBtn').addEventListener('click', editSelectionBlock);
         $('annotCancelBtn').addEventListener('click', dismissSelection);
         document.addEventListener('selectionchange', scheduleSelectionRefresh);
+        document.addEventListener('scroll', () => { if (!$('annotToolbar').hidden) positionAnnotationToolbar(); }, true);
+        window.addEventListener('resize', () => { if (!$('annotToolbar').hidden) positionAnnotationToolbar(); });
 
         $('chapterRenameClose').addEventListener('click', closeChapterRenameSheet);
         $('chapterRenameMask').addEventListener('click', closeChapterRenameSheet);

@@ -98,6 +98,32 @@
         if (b <= a) return null;
         return rangeForOffsets(el, a, b);
     }
+    /** 把选词长条放在当前选区上方；放不下时换到选区下方，并限制在可视区域内。 */
+    function positionAnnotationToolbar() {
+        const bar = $('annotToolbar');
+        if (!bar || bar.hidden) return;
+        const sel = window.getSelection && window.getSelection();
+        if (!sel || !sel.rangeCount || sel.isCollapsed) return;
+        const range = sel.getRangeAt(0);
+        const rects = Array.from(range.getClientRects())
+            .filter(r => r.width > 1 && r.height > 1 && r.bottom > 0 && r.top < window.innerHeight)
+            .sort((a, b) => a.top - b.top);
+        if (!rects.length) return;
+        const first = rects[0];
+        const bounds = range.getBoundingClientRect();
+        const bw = bar.offsetWidth;
+        const bh = bar.offsetHeight;
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const margin = 8;
+        const gap = 8;
+        const left = clamp(Math.round((bounds.left + bounds.right) / 2 - bw / 2), margin, Math.max(margin, vw - bw - margin));
+        let top = Math.round(first.top - bh - gap);
+        if (top < margin) top = Math.round(first.bottom + gap);
+        if (top + bh > vh - margin) top = Math.max(margin, vh - bh - margin);
+        bar.style.left = left + 'px';
+        bar.style.top = top + 'px';
+    }
     function refreshSelectionToolbar() {
         selectionTimer = 0;
         const bar = $('annotToolbar');
@@ -152,6 +178,7 @@
             primary.setAttribute('aria-label', existing ? '查看这条划线' : '划线标记选中的文字');
         }
         bar.hidden = false;
+        positionAnnotationToolbar();
     }
     function scheduleSelectionRefresh() {
         if (selectionTimer) clearTimeout(selectionTimer);
