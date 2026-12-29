@@ -82,21 +82,46 @@
         flow.style.transition = animate ? `transform ${ms}ms cubic-bezier(.2,.72,.25,1)` : 'none';
         flow.style.transform = `translate3d(${x}px,0,0)`;
     }
-    /** 左右翻页只让当前页及相邻页留在合成层里，避免整章几十页一起进入 GPU 纹理。 */
-    function windowFlowClip(flow, firstPage, pages, width = state.pageWidth) {
-        if (!flow) return;
-        if (state.settings.mode !== 'slide') {
-            flow.style.clipPath = '';
-            return;
+    /** 滚动宽度比整数页略短（列末尾差一点 padding），补上尾部让最后一页也能对齐。 */
+    function syncPageScrollTail(flow, width) {
+        const tail = $('pageScrollTail');
+        if (!tail) return;
+        if (state.settings.mode !== 'slide') { tail.hidden = true; return; }
+        const missing = Math.max(0, state.pageCount * width - flow.scrollWidth);
+        tail.hidden = missing <= 0;
+        tail.style.left = flow.scrollWidth + 'px';
+        tail.style.width = missing + 'px';
+    }
+    function animateSlideScrollTo(left) {
+        const vp = $('pageViewport');
+        const max = Math.max(0, vp.scrollWidth - vp.clientWidth);
+        const target = clamp(Number(left) || 0, 0, max);
+        const start = vp.scrollLeft;
+        if (prefersReducedMotion() || Math.abs(start - target) < 0.5) {
+            vp.scrollLeft = target;
+            return Promise.resolve();
         }
-        const w = Math.max(1, Math.floor(width || state.pageWidth || 1));
-        const total = Math.max(1, Math.round(flow.scrollWidth / w));
-        const start = clamp(Math.floor(Number(firstPage) || 0), 0, total - 1);
-        const end = Math.min(total, start + Math.max(1, Math.floor(pages) || 1));
-        const left = start * w;
-        // inset 的 right 从 flow 自己的右边框算起，不是从 scrollWidth 的末端算起。
-        const right = (flow.clientWidth || w) - end * w;
-        flow.style.clipPath = `inset(0px ${right.toFixed(2)}px 0px ${left}px)`;
+        const duration = 300;
+        return new Promise(resolve => {
+            const startedAt = performance.now();
+            const tick = now => {
+                const p = clamp((now - startedAt) / duration, 0, 1);
+                const eased = 1 - Math.pow(1 - p, 3);
+                vp.scrollLeft = start + (target - start) * eased;
+                if (p < 1) requestAnimationFrame(tick);
+                else { vp.scrollLeft = target; resolve(); }
+            };
+            requestAnimationFrame(tick);
+        });
+    }
+    function commitSlidePage(page) {
+        const width = state.pageWidth;
+        state.page = clamp(Math.floor(Number(page) || 0), 0, state.pageCount - 1);
+        const vp = $('pageViewport');
+        if (Math.abs(vp.scrollLeft - state.page * width) > 0.5) vp.scrollLeft = state.page * width;
+        updatePagedChrome();
+        updateProgressUI();
+        saveProgressNow();
     }
 
     /** 按当前纸面宽度重新分列（更改字号/行距/旋转后也会走这里），并回到 ratio 对应的页。 */
@@ -115,8 +140,16 @@
             p = Math.round(clamp(ratio, 0, 1) * (state.pageCount - 1));
         }
         state.page = clamp(Math.floor(Number(p) || 0), 0, state.pageCount - 1);
-        setFlowX(flow, -state.page * width);
-        windowFlowClip(flow, state.page, 2, width);
+        syncPageScrollTail(flow, width);
+        flow.style.clipPath = '';
+        if (state.settings.mode === 'slide') {
+            flow.style.transition = 'none';
+            flow.style.transform = 'none';
+            vp.scrollLeft = state.page * width;
+        } else {
+            vp.scrollLeft = 0;
+            setFlowX(flow, -state.page * width);
+        }
         updatePagedChrome();
         updateProgressUI();
     }
@@ -324,86 +357,6 @@
         if (state.page > 0) return { chapter: state.chapter, page: state.page - 1, cross: false };
         if (state.chapter > 0) return { chapter: state.chapter - 1, page: -1, cross: true };
         return null;
-    }
-
-    /* ── 左右翻页 ── */
-    function buildSlideExtra(target, dir) {
-        const width = state.pageWidth;
-        const flow = buildChapterFlow(target.chapter);
-        const wrap = document.createElement('div');
-        wrap.className = 'page-underlay';
-        wrap.setAttribute('aria-hidden', 'true');
-        wrap.appendChild(flow);
-        $('pageViewport').appendChild(wrap);
-        prepareColumnStyle(flow, width);
-        const pages = countFlowPages(flow, width);
-        const page = dir === 'prev' ? pages - 1 : 0;
-        setFlowX(flow, -page * width);
-        windowFlowClip(flow, page, 1, width);
-        target.page = page;
-        target.pages = pages;
-        return { wrap, flow, pages };
-    }
-    function setupSlideTarget(g) {
-        g.width = state.pageWidth;
-        if (g.target && g.target.cross) {
-            g.extra = buildSlideExtra(g.target, g.dir);
-            g.extra.wrap.style.transition = 'none';
-            g.extra.wrap.style.transform = `translate3d(${g.dir === 'next' ? g.width : -g.width}px,0,0)`;
-            windowFlowClip($('pageFlow'), state.page, 1, g.width);
-        } else if (g.target) {
-            windowFlowClip($('pageFlow'), g.dir === 'next' ? state.page : Math.max(0, state.page - 1), 2, g.width);
-        }
-        return g;
-    }
-    async function finishSlideDrag(g, complete) {
-        const session = g.session;
-        const width = g.width || state.pageWidth;
-        const dir = g.dir;
-        const target = g.target;
-        const flow = $('pageFlow');
-        if (session !== state.session) return false;
-        flow.style.transition = 'none';
-        if (g.extra) g.extra.wrap.style.transition = 'none';
-        // 先把“手指停下的位置”兑现成一次布局，再启动过渡。
-        void flow.offsetWidth;
-        if (g.extra) void g.extra.wrap.offsetWidth;
-        if (!complete || !target) {
-            const dur = animMs(280);
-            flow.style.transition = `transform ${dur}ms cubic-bezier(.2,.72,.25,1)`;
-            flow.style.transform = `translate3d(${-state.page * width}px,0,0)`;
-            if (g.extra) {
-                g.extra.wrap.style.transition = `transform ${dur}ms cubic-bezier(.2,.72,.25,1)`;
-                g.extra.wrap.style.transform = `translate3d(${dir === 'next' ? width : -width}px,0,0)`;
-            }
-            await sleep(dur + 32);
-            if (session !== state.session) return false;
-            setFlowX(flow, -state.page * width);
-            if (g.extra) g.extra.wrap.remove();
-            windowFlowClip(flow, state.page, 2, width);
-            return false;
-        }
-        const dur = animMs(300);
-        flow.style.transition = `transform ${dur}ms cubic-bezier(.2,.72,.25,1)`;
-        flow.style.transform = `translate3d(${-state.page * width + (dir === 'next' ? -width : width)}px,0,0)`;
-        if (g.extra) {
-            g.extra.wrap.style.transition = `transform ${dur}ms cubic-bezier(.2,.72,.25,1)`;
-            g.extra.wrap.style.transform = 'translate3d(0px,0,0)';
-        }
-        await sleep(dur + 36);
-        if (session !== state.session) return false;
-        if (target.cross) {
-            saveProgressNow();
-            renderChapter(target.chapter, { targetPage: target.page, animateDir: '' });
-            return true;
-        }
-        flow.style.transition = 'none';
-        flow.style.transform = `translate3d(${-target.page * width}px,0,0)`;
-        state.page = target.page;
-        updatePagedChrome();
-        updateProgressUI();
-        saveProgressNow();
-        return true;
     }
 
     /* ── 仿真翻页：把纸背沿卷曲折线翻过去，跟着手指走 ── */

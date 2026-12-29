@@ -20,6 +20,8 @@
         if (mode === 'scroll') {
             clearPageTransients();
             $('pageFlow').style.clipPath = '';
+            $('pageScrollTail').hidden = true;
+            $('pageViewport').scrollLeft = 0;
             $('readerScroll').hidden = false;
             $('readerPaged').hidden = true;
             const article = $('chapterArticle');

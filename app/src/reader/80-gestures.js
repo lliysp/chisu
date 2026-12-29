@@ -12,9 +12,15 @@
         let trialFlip = null;
         try {
             if (mode === 'slide') {
-                const g = { dir, target, width: state.pageWidth, extra: null, session, targetMode: 'slide' };
-                setupSlideTarget(g);
-                return await finishSlideDrag(g, true);
+                if (target.cross) {
+                    saveProgressNow();
+                    renderChapter(target.chapter, { restoreRatio: target.page === 0 ? 0 : 1, animateDir: dir });
+                    return true;
+                }
+                await animateSlideScrollTo(target.page * state.pageWidth);
+                if (session !== state.session || !state.book) return false;
+                commitSlidePage(target.page);
+                return true;
             }
             trialFlip = setupFlip(dir, target);
             await animateCurlProgress(trialFlip, trialFlip.endProgress, 480);
@@ -43,6 +49,7 @@
             id: e.pointerId, startX: e.clientX, startY: e.clientY, startTime: performance.now(),
             dir: null, locked: false, vertical: false, verticalDir: '', target: null, extra: null, flip: null,
             width: state.pageWidth, session: state.session, targetMode: state.settings.mode,
+            startScroll: state.settings.mode === 'slide' ? $('pageViewport').scrollLeft : 0,
         };
         try { $('pageViewport').setPointerCapture(e.pointerId); } catch (err) { /* 旧内核忽略 */ }
     }
@@ -65,8 +72,7 @@
             g.dir = rx < 0 ? 'next' : 'prev';
             g.target = getAdjacentTarget(g.dir);
             if (!g.target) return;
-            if (g.targetMode === 'slide') setupSlideTarget(g);
-            else if (g.targetMode === 'flip') {
+            if (g.targetMode === 'flip') {
                 const tr = setupFlip(g.dir, g.target);
                 g.flip = tr;
                 g.target = tr.target;
@@ -74,14 +80,9 @@
         }
         const signed = g.dir === 'next' ? Math.min(0, rx) : Math.max(0, rx);
         if (g.targetMode === 'slide') {
-            const flow = $('pageFlow');
-            const width = g.width || state.pageWidth;
-            flow.style.transition = 'none';
-            flow.style.transform = `translate3d(${-state.page * width + (g.target ? signed : signed * 0.16)}px,0,0)`;
-            if (g.extra) {
-                g.extra.wrap.style.transition = 'none';
-                g.extra.wrap.style.transform = `translate3d(${(g.dir === 'next' ? width : -width) + signed}px,0,0)`;
-            }
+            const vp = $('pageViewport');
+            const base = Number.isFinite(g.startScroll) ? g.startScroll : state.page * (g.width || state.pageWidth);
+            vp.scrollLeft = clamp(base - signed, 0, Math.max(0, vp.scrollWidth - vp.clientWidth));
         } else if (g.targetMode === 'flip' && g.flip) {
             const tr = g.flip;
             const progress = g.dir === 'next'
@@ -114,14 +115,38 @@
         const elapsed = Math.max(1, performance.now() - g.startTime);
         const threshold = Math.min(92, Math.max(36, (g.width || state.pageWidth) * 0.17));
         const complete = !cancelled && Boolean(g.target) && (dist >= threshold || (dist >= 28 && dist / elapsed > 0.35));
+        if (g.targetMode === 'slide') {
+            const width = g.width || state.pageWidth;
+            if (dist < 24) {
+                $('pageViewport').scrollLeft = state.page * width;
+                if (!cancelled) handleReaderTap(e.clientX, e.clientY);
+                return;
+            }
+            state.animating = true;
+            try {
+                if (complete && g.target) {
+                    if (g.target.cross) {
+                        saveProgressNow();
+                        renderChapter(g.target.chapter, { restoreRatio: g.target.page === 0 ? 0 : 1, animateDir: g.dir });
+                    } else {
+                        await animateSlideScrollTo(g.target.page * width);
+                        if (g.session !== state.session || !state.book) return;
+                        commitSlidePage(g.target.page);
+                    }
+                } else {
+                    await animateSlideScrollTo(state.page * width);
+                }
+            } catch (err) {
+                console.warn('手势翻页失败', err);
+                if (g.session === state.session) $('pageViewport').scrollLeft = state.page * width;
+            } finally {
+                if (g.session === state.session) state.animating = false;
+            }
+            return;
+        }
         if (!complete && dist < 24) {
             try {
-                if (g.targetMode === 'slide') {
-                    const flow = $('pageFlow');
-                    flow.style.transition = 'none';
-                    setFlowX(flow, -state.page * (g.width || state.pageWidth));
-                    if (g.extra) g.extra.wrap.remove();
-                } else if (g.targetMode === 'flip') {
+                if (g.targetMode === 'flip') {
                     clearPageTransients();
                 }
             } catch (err) { /* 忽略预览复位失败 */ }
@@ -131,8 +156,7 @@
         if (g.targetMode === 'flip' && !g.target) return;
         state.animating = true;
         try {
-            if (g.targetMode === 'slide') await finishSlideDrag(g, complete);
-            else if (g.targetMode === 'flip') await finishFlipDrag(g, complete);
+            if (g.targetMode === 'flip') await finishFlipDrag(g, complete);
         } catch (err) {
             console.warn('手势翻页失败', err);
             if (g.session === state.session) {
