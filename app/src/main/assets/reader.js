@@ -5,7 +5,7 @@
 (() => {
     'use strict';
 
-    const APP_VERSION = "1.6.0";
+    const APP_VERSION = "1.6.1";
     const $ = id => document.getElementById(id);
     const DB_NAME = 'srbook-reader';
     const DB_VER = 3;
@@ -4705,8 +4705,9 @@
         const start = clamp(Math.floor(Number(firstPage) || 0), 0, total - 1);
         const end = Math.min(total, start + Math.max(1, Math.floor(pages) || 1));
         const left = start * w;
-        const right = Math.max(0, flow.scrollWidth - end * w);
-        flow.style.clipPath = `inset(0px ${-right}px 0px ${left}px)`;
+        // inset 的 right 从 flow 自己的右边框算起，不是从 scrollWidth 的末端算起。
+        const right = (flow.clientWidth || w) - end * w;
+        flow.style.clipPath = `inset(0px ${right.toFixed(2)}px 0px ${left}px)`;
     }
 
     /** 按当前纸面宽度重新分列（更改字号/行距/旋转后也会走这里），并回到 ratio 对应的页。 */
