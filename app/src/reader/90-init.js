@@ -55,6 +55,7 @@
         bindVersions();
         bindReaderTools();
         startCornerStatus();
+        setNativeSelectionMenuSuppressed(false);
         try {
             state.db = await openDB();
         } catch (e) {

@@ -90,6 +90,7 @@
     let pendingSelection = null;
     let selectionLock = null;
     let selectionTimer = 0;
+    let nativeSelectionMenuSuppressed = null;
     let annotationEditingId = '';
     let annotationDraft = null;
     let annotationPreviewId = '';

@@ -171,7 +171,7 @@
                 meta.className = 'toc-annotation-meta';
                 const when = new Date(hit.ann.createdAt || 0);
                 const date = hit.ann.createdAt ? `${String(when.getMonth() + 1).padStart(2, '0')}/${String(when.getDate()).padStart(2, '0')} ${String(when.getHours()).padStart(2, '0')}:${String(when.getMinutes()).padStart(2, '0')}` : '';
-                meta.textContent = [hit.chapterTitle, hit.ann.kind === 'note' ? '备注' : '收藏', date].filter(Boolean).join(' · ');
+                meta.textContent = [hit.chapterTitle, hit.ann.kind === 'note' ? '备注' : '划线', date].filter(Boolean).join(' · ');
                 btn.appendChild(meta);
                 li.appendChild(btn);
                 afrag.appendChild(li);

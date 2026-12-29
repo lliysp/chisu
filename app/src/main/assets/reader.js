@@ -5,7 +5,7 @@
 (() => {
     'use strict';
 
-    const APP_VERSION = "1.8.0";
+    const APP_VERSION = "1.9.0";
     const $ = id => document.getElementById(id);
     const DB_NAME = 'srbook-reader';
     const DB_VER = 3;
@@ -93,6 +93,7 @@
     let pendingSelection = null;
     let selectionLock = null;
     let selectionTimer = 0;
+    let nativeSelectionMenuSuppressed = null;
     let annotationEditingId = '';
     let annotationDraft = null;
     let annotationPreviewId = '';
@@ -1239,7 +1240,7 @@
                 meta.className = 'toc-annotation-meta';
                 const when = new Date(hit.ann.createdAt || 0);
                 const date = hit.ann.createdAt ? `${String(when.getMonth() + 1).padStart(2, '0')}/${String(when.getDate()).padStart(2, '0')} ${String(when.getHours()).padStart(2, '0')}:${String(when.getMinutes()).padStart(2, '0')}` : '';
-                meta.textContent = [hit.chapterTitle, hit.ann.kind === 'note' ? '备注' : '收藏', date].filter(Boolean).join(' · ');
+                meta.textContent = [hit.chapterTitle, hit.ann.kind === 'note' ? '备注' : '划线', date].filter(Boolean).join(' · ');
                 btn.appendChild(meta);
                 li.appendChild(btn);
                 afrag.appendChild(li);
@@ -5617,12 +5618,31 @@
     function hasLiveSelection() {
         try { const sel = window.getSelection && window.getSelection(); return Boolean(sel && String(sel).trim()); } catch (e) { return false; }
     }
+    /**
+     * 正文选中时让原生壳把 WebView 自带的浮动 ActionMode 换成不绘制的占位模式，
+     * 避免系统菜单盖住应用自己的工具条；选区、拖动手柄和浏览器自带的复制仍然可用。
+     * 输入框聚焦/离开选区时必须解除，否则会连名字、备注等输入框的剪切复制菜单一起禁掉。
+     */
+    function setNativeSelectionMenuSuppressed(suppressed) {
+        const next = Boolean(suppressed);
+        const bridge = window.SrBookNative;
+        if (!bridge || typeof bridge.setSelectionMenuSuppressed !== 'function') return;
+        if (nativeSelectionMenuSuppressed === next) return;
+        try {
+            bridge.setSelectionMenuSuppressed(next);
+            nativeSelectionMenuSuppressed = next;
+        } catch (err) {
+            console.warn('正文选区菜单开关设置失败', err);
+        }
+    }
+    function isEditableElement(target) {
+        return Boolean(target && target.closest && target.closest('input, textarea, select, [contenteditable="true"]'));
+    }
     function hideAnnotationToolbar() {
         const bar = $('annotToolbar');
         if (bar) bar.hidden = true;
-        const preview = $('annotSelPreview');
-        if (preview) preview.textContent = '';
         pendingSelection = null;
+        setNativeSelectionMenuSuppressed(false);
     }
     function clearNativeSelection() {
         try { window.getSelection && window.getSelection().removeAllRanges(); } catch (e) { /* ignore */ }
@@ -5675,7 +5695,7 @@
     function refreshSelectionToolbar() {
         selectionTimer = 0;
         const bar = $('annotToolbar');
-        if (!bar || !state.book || $('readerView').hidden) return;
+        if (!bar || !state.book || $('readerView').hidden) { setNativeSelectionMenuSuppressed(false); return; }
         const active = document.activeElement;
         if (active && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName)) { hideAnnotationToolbar(); selectionLock = null; return; }
         const sel = window.getSelection && window.getSelection();
@@ -5718,8 +5738,13 @@
         if (!bid) { hideAnnotationToolbar(); return; }
         pendingSelection = { bid, part, start, end, excerpt, key };
         if (!selectionLock || selectionLock.el !== startEl) selectionLock = { el: startEl, key };
-        const preview = $('annotSelPreview');
-        if (preview) preview.textContent = '已选：' + (excerpt.length > 34 ? excerpt.slice(0, 34) + '…' : excerpt);
+        setNativeSelectionMenuSuppressed(true);
+        const primary = $('annotBookmarkBtn');
+        if (primary) {
+            const existing = matchingAnnotationForSelection(pendingSelection);
+            primary.textContent = existing ? (annotationHasNote(existing) ? '查看备注' : '查看划线') : '划线';
+            primary.setAttribute('aria-label', existing ? '查看这条划线' : '划线标记选中的文字');
+        }
         bar.hidden = false;
     }
     function scheduleSelectionRefresh() {
@@ -5772,11 +5797,11 @@
         annotationEditingId = '';
         annotationDraft = null;
         annotationPreviewId = ann.id;
-        const title = hasNote ? '备注预览' : '划线收藏';
+        const title = hasNote ? '备注预览' : '划线预览';
         $('annotationSheetTitle').textContent = title;
         $('annotationSheet').setAttribute('aria-label', title);
         $('annotationExcerpt').textContent = ann.excerpt || '';
-        $('annotationKindBadge').textContent = hasNote ? '备注' : '书签';
+        $('annotationKindBadge').textContent = hasNote ? '备注' : '划线';
         $('annotationKindBadge').classList.toggle('is-note', hasNote);
         $('annotationMeta').textContent = [loc && loc.chapterTitle, annotationDateText(ann.createdAt)].filter(Boolean).join(' · ');
         $('annotationNoteView').textContent = hasNote ? String(ann.note).trim() : '还没有备注，可以点「添加备注」写一条。';
@@ -5784,7 +5809,7 @@
         $('annotationEditor').hidden = true;
         $('annotationPreview').hidden = false;
         $('annotationDeleteBtn').hidden = false;
-        $('annotationDeleteBtn').textContent = hasNote ? '删除划线' : '取消收藏';
+        $('annotationDeleteBtn').textContent = '删除划线';
         $('annotationCancelBtn').hidden = true;
         $('annotationSaveBtn').hidden = true;
         $('annotationEditBtn').hidden = false;
@@ -5849,7 +5874,7 @@
                 start: annotationDraft.start, end: annotationDraft.end, excerpt: annotationDraft.excerpt,
                 kind: note ? 'note' : 'underline', note, createdAt: Date.now(),
             });
-            message = note ? '备注已添加' : '已收藏这段文字';
+            message = note ? '备注已添加' : '已划线';
         } else return;
         const newBook = { ...state.book, annotations };
         const ok = await commitBookChange(newBook, { successMessage: message });
@@ -5859,7 +5884,7 @@
         const annId = annotationEditingId || annotationPreviewId;
         if (!state.book || !annId || state.animating) return;
         const newBook = { ...state.book, annotations: (state.book.annotations || []).filter(a => !a || a.id !== annId) };
-        const ok = await commitBookChange(newBook, { successMessage: annotationHasNote(findAnnotation(annId)) ? '已删除划线和备注' : '已取消收藏' });
+        const ok = await commitBookChange(newBook, { successMessage: annotationHasNote(findAnnotation(annId)) ? '已删除划线和备注' : '已删除划线' });
         if (ok) closeAnnotationSheet();
     }
     async function underlineSelection() {
@@ -5869,7 +5894,38 @@
         dismissSelection();
         if (existing) { openAnnotationPreview(existing.id); return; }
         const ann = { id: newAnnotationId(), bid: anchor.bid, part: anchor.part, start: anchor.start, end: anchor.end, excerpt: anchor.excerpt, kind: 'underline', note: '', createdAt: Date.now() };
-        await commitBookChange({ ...state.book, annotations: [...(state.book.annotations || []), ann] }, { successMessage: '已收藏这段文字' });
+        await commitBookChange({ ...state.book, annotations: [...(state.book.annotations || []), ann] }, { successMessage: '已划线' });
+    }
+    async function copySelectionText() {
+        if (!pendingSelection) return;
+        const text = pendingSelection.excerpt;
+        let copied = false;
+        try {
+            if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+                await navigator.clipboard.writeText(text);
+                copied = true;
+            }
+        } catch (err) { /* 退回到复制选区这条路 */ }
+        if (!copied) {
+            try {
+                const ta = document.createElement('textarea');
+                ta.value = text;
+                ta.setAttribute('readonly', '');
+                ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0;';
+                document.body.appendChild(ta);
+                ta.focus();
+                ta.select();
+                ta.setSelectionRange(0, ta.value.length);
+                copied = document.execCommand('copy');
+                ta.remove();
+            } catch (err) { copied = false; }
+        }
+        if (copied) {
+            toast('已复制');
+            dismissSelection();
+        } else {
+            toast('复制失败，请重试', 2200);
+        }
     }
     function noteSelection() {
         if (!pendingSelection) return;
@@ -6504,6 +6560,14 @@
     let scrollProgressFrame = 0;
     function bindReader() {
         $('backBtn').addEventListener('click', closeReader);
+        // 系统浮动 ActionMode 在长按的早期就可能已经启动，不能等 selectionchange 才关；
+        // 在正文上按下时先把原生壳的抑制开关拨到 true，输入框仍保留系统剪贴板菜单。
+        document.addEventListener('pointerdown', e => {
+            if (!$('readerView').hidden) setNativeSelectionMenuSuppressed(!isEditableElement(e.target));
+        }, true);
+        document.addEventListener('focusin', e => {
+            if (!$('readerView').hidden && isEditableElement(e.target)) setNativeSelectionMenuSuppressed(false);
+        });
         $('readerView').addEventListener('click', e => {
             const annMark = e.target.closest?.('.underline-mark[data-ann-id]');
             if (annMark) {
@@ -7180,6 +7244,7 @@
             await exportSingleBookText(state.book.id);
         });
 
+        $('annotCopyBtn').addEventListener('click', () => { void copySelectionText(); });
         $('annotBookmarkBtn').addEventListener('click', () => { void underlineSelection(); });
         $('annotNoteBtn').addEventListener('click', noteSelection);
         $('annotEditBtn').addEventListener('click', editSelectionBlock);
@@ -7300,6 +7365,7 @@
         bindVersions();
         bindReaderTools();
         startCornerStatus();
+        setNativeSelectionMenuSuppressed(false);
         try {
             state.db = await openDB();
         } catch (e) {

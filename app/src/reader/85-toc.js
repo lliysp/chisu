@@ -547,6 +547,7 @@
             await exportSingleBookText(state.book.id);
         });
 
+        $('annotCopyBtn').addEventListener('click', () => { void copySelectionText(); });
         $('annotBookmarkBtn').addEventListener('click', () => { void underlineSelection(); });
         $('annotNoteBtn').addEventListener('click', noteSelection);
         $('annotEditBtn').addEventListener('click', editSelectionBlock);

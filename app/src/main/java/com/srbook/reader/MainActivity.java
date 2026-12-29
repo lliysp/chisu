@@ -9,7 +9,10 @@ import android.os.Build;
 import android.os.BatteryManager;
 import android.os.Bundle;
 import android.util.Base64;
+import android.view.ActionMode;
 import android.view.KeyEvent;
+import android.view.Menu;
+import android.view.MenuInflater;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowInsets;
@@ -23,6 +26,7 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.PopupMenu;
 import android.widget.Toast;
 
 import java.io.ByteArrayInputStream;
@@ -53,6 +57,8 @@ public class MainActivity extends Activity {
     private boolean immersiveMode = false;
     /** 音量键翻页只在阅读页且用户开启设置时由网页置为 true；不拦截系统音量键的其它场景。 */
     private volatile boolean volumeKeysEnabled = false;
+    /** 网页正选中正文时，用不绘制的 ActionMode 替换系统浮动文字菜单；输入框的剪贴板菜单不受影响。 */
+    private volatile boolean selectionMenuSuppressed = false;
     /** 备份/笔记导出用的原生写文件通道（ACTION_CREATE_DOCUMENT → 分块写入）。 */
     private final Object saveLock = new Object();
     private OutputStream saveOut = null;
@@ -138,6 +144,18 @@ public class MainActivity extends Activity {
         }
     }
 
+    /**
+     * 保留 WebView 的文字选区与拖动手柄，但不绘制系统自带的浮动菜单。
+     * 不能直接返回 null：Chromium 会把 ActionMode 启动失败当成选区界面不可用，并清掉选区。
+     */
+    @Override
+    public ActionMode onWindowStartingActionMode(ActionMode.Callback callback, int type) {
+        if (selectionMenuSuppressed && type == ActionMode.TYPE_FLOATING && callback != null) {
+            return new NoOpActionMode(this, callback);
+        }
+        return super.onWindowStartingActionMode(callback, type);
+    }
+
     /** 页面里切换阅读主题时，同时把系统状态栏/导航栏也换色（纯装饰，失败不影响阅读）。 */
     private final class NativeBridge {
         @JavascriptInterface
@@ -188,6 +206,12 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void setVolumeKeysEnabled(boolean enabled) {
             volumeKeysEnabled = enabled;
+        }
+
+        /** 网页的正文选区状态变化时调用：true 时屏蔽系统浮动文字选择菜单，false 时恢复输入框的剪贴板菜单。 */
+        @JavascriptInterface
+        public void setSelectionMenuSuppressed(boolean suppressed) {
+            selectionMenuSuppressed = suppressed;
         }
 
         /** 第一步：弹系统「保存到」界面，选好位置后回调 window.__srbookNativeSave.onPicked(ok, message)。 */
@@ -535,6 +559,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         volumeKeysEnabled = false;
+        selectionMenuSuppressed = false;
         synchronized (saveLock) {
             try { if (saveOut != null) saveOut.close(); } catch (Exception e) { /* ignore */ }
             saveOut = null;
@@ -547,5 +572,38 @@ public class MainActivity extends Activity {
             webView = null;
         }
         super.onDestroy();
+    }
+
+    private static final class NoOpActionMode extends ActionMode {
+        private final Activity activity;
+        private final Callback callback;
+        private final Menu menu;
+        private boolean finished = false;
+
+        NoOpActionMode(Activity activity, Callback callback) {
+            this.activity = activity;
+            this.callback = callback;
+            this.menu = new PopupMenu(activity, activity.findViewById(android.R.id.content)).getMenu();
+            setType(ActionMode.TYPE_FLOATING);
+        }
+
+        @Override
+        public void finish() {
+            if (finished) return;
+            finished = true;
+            callback.onDestroyActionMode(this);
+        }
+
+        @Override public Menu getMenu() { return menu; }
+        @Override public View getCustomView() { return null; }
+        @Override public MenuInflater getMenuInflater() { return new MenuInflater(activity); }
+        @Override public CharSequence getTitle() { return null; }
+        @Override public CharSequence getSubtitle() { return null; }
+        @Override public void setTitle(CharSequence title) { }
+        @Override public void setTitle(int resId) { }
+        @Override public void setSubtitle(CharSequence subtitle) { }
+        @Override public void setSubtitle(int resId) { }
+        @Override public void setCustomView(View view) { }
+        @Override public void invalidate() { }
     }
 }

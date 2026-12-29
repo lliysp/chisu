@@ -198,6 +198,14 @@
     let scrollProgressFrame = 0;
     function bindReader() {
         $('backBtn').addEventListener('click', closeReader);
+        // 系统浮动 ActionMode 在长按的早期就可能已经启动，不能等 selectionchange 才关；
+        // 在正文上按下时先把原生壳的抑制开关拨到 true，输入框仍保留系统剪贴板菜单。
+        document.addEventListener('pointerdown', e => {
+            if (!$('readerView').hidden) setNativeSelectionMenuSuppressed(!isEditableElement(e.target));
+        }, true);
+        document.addEventListener('focusin', e => {
+            if (!$('readerView').hidden && isEditableElement(e.target)) setNativeSelectionMenuSuppressed(false);
+        });
         $('readerView').addEventListener('click', e => {
             const annMark = e.target.closest?.('.underline-mark[data-ann-id]');
             if (annMark) {
