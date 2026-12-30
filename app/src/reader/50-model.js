@@ -31,6 +31,21 @@
         }
         return count ? out : null;
     }
+    /** 一条批注覆盖的正文片段；旧版单段批注没有 spans，回退到顶层字段。 */
+    function annotationSpans(ann) {
+        if (!ann || typeof ann !== 'object') return [];
+        if (Array.isArray(ann.spans) && ann.spans.length) return ann.spans;
+        if (typeof ann.bid !== 'string' || !ann.bid) return [];
+        const start = Number.isInteger(ann.start) ? Math.max(0, ann.start) : 0;
+        const excerpt = typeof ann.excerpt === 'string' ? ann.excerpt : '';
+        return [{ bid: ann.bid, part: Number.isInteger(ann.part) ? Math.max(0, ann.part) : 0, start, end: Number.isInteger(ann.end) ? ann.end : start + excerpt.length, excerpt }];
+    }
+    function annotationCoversBid(ann, bid) {
+        return annotationSpans(ann).some(s => s && s.bid === bid);
+    }
+    function annotationSignature(ann) {
+        return annotationSpans(ann).map(s => `${s.bid}#${s.part | 0}:${Number(s.start) | 0}:${Number(s.end) | 0}:${String(s.excerpt || '')}`).join('\n');
+    }
     function normalizeBook(raw, fallbackName) {
         if (!raw || typeof raw !== 'object') throw new Error('不是有效的书文件');
         if (raw.format !== 'srbook-novel') throw new Error('无法识别的文件格式');
@@ -130,21 +145,39 @@
         const annotations = [];
         if (Array.isArray(raw.annotations)) {
             for (const a of raw.annotations.slice(0, 10000)) {
-                if (!a || typeof a !== 'object' || typeof a.id !== 'string' || typeof a.bid !== 'string') continue;
-                if (!/^[A-Za-z0-9_-]{1,96}$/.test(a.bid)) continue;
-                const excerpt = typeof a.excerpt === 'string' ? a.excerpt : '';
-                if (!excerpt) continue;
-                const start = Number.isInteger(a.start) ? Math.max(0, a.start) : 0;
+                if (!a || typeof a !== 'object' || typeof a.id !== 'string') continue;
+                // 跨段选词：spans 保存每个段落里的一段；旧单段批注没有 spans，用顶层字段当唯一一段。
+                const rawSpans = Array.isArray(a.spans) && a.spans.length ? a.spans : [a];
+                const spans = [];
+                for (const s of rawSpans.slice(0, 500)) {
+                    if (!s || typeof s !== 'object' || typeof s.bid !== 'string') continue;
+                    if (!/^[A-Za-z0-9_-]{1,96}$/.test(s.bid)) continue;
+                    const spanExcerpt = typeof s.excerpt === 'string' ? s.excerpt : '';
+                    if (!spanExcerpt) continue;
+                    const spanStart = Number.isInteger(s.start) ? Math.max(0, s.start) : 0;
+                    spans.push({
+                        bid: s.bid,
+                        part: Number.isInteger(s.part) ? Math.max(0, s.part) : 0,
+                        start: spanStart,
+                        end: spanStart + spanExcerpt.length,
+                        excerpt: spanExcerpt.slice(0, 4000),
+                    });
+                }
+                if (!spans.length) continue;
+                const first = spans[0];
+                let excerpt = typeof a.excerpt === 'string' ? a.excerpt : '';
+                if (!excerpt) excerpt = spans.map(s => s.excerpt).join('\n');
                 annotations.push({
                     id: a.id.slice(0, 80),
-                    bid: a.bid,
-                    part: Number.isInteger(a.part) ? Math.max(0, a.part) : 0,
-                    start,
-                    end: start + excerpt.length,
+                    bid: first.bid,
+                    part: first.part,
+                    start: first.start,
+                    end: first.end,
                     excerpt: excerpt.slice(0, 4000),
                     kind: a.kind === 'note' ? 'note' : 'underline',
                     note: typeof a.note === 'string' ? a.note.slice(0, 4000) : '',
                     createdAt: Number(a.createdAt) || 0,
+                    ...(spans.length > 1 ? { spans } : {}),
                 });
             }
         }
@@ -299,7 +332,7 @@
                     if (!Object.keys(newBook.versions).length) delete newBook.versions;
                 }
                 if (Array.isArray(newBook.annotations)) {
-                    newBook.annotations = newBook.annotations.filter(a => a && !removedBids.has(a.bid));
+                    newBook.annotations = newBook.annotations.filter(a => a && !annotationSpans(a).some(s => removedBids.has(s.bid)));
                     if (!newBook.annotations.length) delete newBook.annotations;
                 }
                 if (newBook.blockEdits && typeof newBook.blockEdits === 'object') {
@@ -340,7 +373,9 @@
         const anns = Array.isArray(newBook.annotations) ? newBook.annotations.slice() : [];
         const annIds = new Set(anns.map(a => a && a.id));
         for (const a of (Array.isArray(oldBook.annotations) ? oldBook.annotations : [])) {
-            if (!a || !a.bid || !newBids.has(a.bid) || annIds.has(a.id)) continue;
+            if (!a || annIds.has(a.id)) continue;
+            const spans = annotationSpans(a);
+            if (!spans.length || !spans.every(s => s && s.bid && newBids.has(s.bid))) continue;
             anns.push(a);
             annIds.add(a.id);
             kept.annotations++;

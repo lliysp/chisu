@@ -142,7 +142,7 @@
             if (Object.keys(versions).length) newBook.versions = versions; else delete newBook.versions;
         }
         if (Array.isArray(oldBook.annotations)) {
-            const annotations = oldBook.annotations.filter(a => a && !removedBids.has(a.bid));
+            const annotations = oldBook.annotations.filter(a => a && !annotationSpans(a).some(s => removedBids.has(s.bid)));
             if (annotations.length) newBook.annotations = annotations; else delete newBook.annotations;
         }
         if (oldBook.blockEdits && typeof oldBook.blockEdits === 'object') {

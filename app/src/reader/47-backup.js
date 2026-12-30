@@ -559,7 +559,7 @@
         book.chapters.forEach((ch, ci) => {
             const bids = new Set();
             for (const b of ch.blocks || []) if (b && b.bid && !isBlockDeleted(b, book)) bids.add(b.bid);
-            const hits = anns.filter(a => a && bids.has(a.bid));
+            const hits = anns.filter(a => a && annotationSpans(a).some(s => bids.has(s.bid)));
             if (hits.length) byChapter.set(ci, hits);
         });
         for (const [ci, hits] of byChapter) {

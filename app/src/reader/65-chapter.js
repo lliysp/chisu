@@ -283,11 +283,11 @@
         }
         return null;
     }
-    function resolveAnnotationOnText(ann, text) {
-        const excerpt = String(ann && ann.excerpt || '');
+    function resolveAnnotationOnText(span, text) {
+        const excerpt = String(span && span.excerpt || '');
         if (!excerpt || typeof text !== 'string' || !text) return null;
         let start = -1;
-        if (Number.isInteger(ann.start) && text.slice(ann.start, ann.start + excerpt.length) === excerpt) start = ann.start;
+        if (Number.isInteger(span.start) && text.slice(span.start, span.start + excerpt.length) === excerpt) start = span.start;
         else start = text.indexOf(excerpt);
         return start < 0 ? null : { start, end: start + excerpt.length };
     }
@@ -295,15 +295,18 @@
         const out = [];
         if (!state.book || !Array.isArray(state.book.annotations)) return out;
         for (const ann of state.book.annotations) {
-            const loc = findBlockByBid(ann.bid);
-            if (!loc) continue;
-            const eb = getEffectiveBlock(loc.block);
-            const parts = blockParagraphs(eb);
-            const part = parts.find(p => p.index === (ann.part | 0)) || parts[0];
-            if (!part) continue;
-            const range = resolveAnnotationOnText(ann, part.text);
-            if (!range) continue;
-            out.push({ ann, chapter: loc.chapter, chapterTitle: loc.chapterTitle, block: loc.block, part: part.index, start: range.start, end: range.end });
+            for (const span of annotationSpans(ann)) {
+                const loc = findBlockByBid(span.bid);
+                if (!loc) continue;
+                const eb = getEffectiveBlock(loc.block);
+                const parts = blockParagraphs(eb);
+                const part = parts.find(p => p.index === (span.part | 0)) || parts[0];
+                if (!part) continue;
+                const range = resolveAnnotationOnText(span, part.text);
+                if (!range) continue;
+                out.push({ ann, chapter: loc.chapter, chapterTitle: loc.chapterTitle, block: loc.block, part: part.index, start: range.start, end: range.end });
+                break;
+            }
         }
         out.sort((a, b) => a.chapter - b.chapter || (a.ann.createdAt || 0) - (b.ann.createdAt || 0));
         return out;

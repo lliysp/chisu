@@ -87,16 +87,91 @@
         }
         return gotStart && gotEnd ? range : null;
     }
-    function clampSelectionToElement(el, liveRange) {
-        if (!el || !el.isConnected) return null;
-        const total = (el.textContent || '').length;
-        if (!total) return null;
-        const start = el.contains(liveRange.startContainer) ? markOffsetInElement(el, liveRange.startContainer, liveRange.startOffset) : 0;
-        const end = el.contains(liveRange.endContainer) ? markOffsetInElement(el, liveRange.endContainer, liveRange.endOffset) : total;
-        const a = clamp(start, 0, total);
-        const b = clamp(end, 0, total);
-        if (b <= a) return null;
-        return rangeForOffsets(el, a, b);
+    function selectionRootFor(el) {
+        return el && el.closest ? el.closest('#chapterArticle, #pageFlow') : null;
+    }
+    /** 取得这次选词允许落到的正文段：左右翻页只在本页可见的段落里选，上下滑动可在整章内选。 */
+    function selectionAllowedElements(root, requiredEl) {
+        const all = Array.from(root.querySelectorAll('[data-ann-key]'));
+        if (state.settings.mode !== 'slide') return all;
+        const vp = $('pageViewport').getBoundingClientRect();
+        const visible = all.filter(el => {
+            const r = el.getBoundingClientRect();
+            return r.width > 0 && r.height > 0 && r.right > vp.left + 1 && r.left < vp.right - 1 && r.bottom > vp.top + 1 && r.top < vp.bottom - 1;
+        });
+        if (requiredEl && !visible.includes(requiredEl)) return all;
+        if (!visible.length) return all;
+        return visible;
+    }
+    /** 把当前 DOM Range 拆成允许段落里的片段；跨段选区会得到多段。 */
+    function selectionSpansInElements(elements, range) {
+        const out = [];
+        if (!Array.isArray(elements) || !range) return out;
+        for (const el of elements) {
+            if (!el || !el.isConnected) continue;
+            if (!range.intersectsNode(el)) continue;
+            const full = el.textContent || '';
+            if (!full) continue;
+            let start = el.contains(range.startContainer) ? markOffsetInElement(el, range.startContainer, range.startOffset) : 0;
+            let end = el.contains(range.endContainer) ? markOffsetInElement(el, range.endContainer, range.endOffset) : full.length;
+            start = clamp(start, 0, full.length);
+            end = clamp(end, 0, full.length);
+            if (end <= start) continue;
+            const raw = full.slice(start, end);
+            start += raw.length - raw.trimStart().length;
+            end -= raw.length - raw.trimEnd().length;
+            if (end <= start) continue;
+            const key = el.dataset.annKey || '';
+            const hash = key.lastIndexOf('#');
+            const bid = hash > 0 ? key.slice(0, hash) : key;
+            const part = hash > 0 ? (Number(key.slice(hash + 1)) || 0) : 0;
+            if (!bid) continue;
+            out.push({ bid, part, start, end, excerpt: full.slice(start, end), key, el });
+        }
+        return out;
+    }
+    /** 原生选区越出本章节时，把它重建为 root 里第一段到最后一正文段的有效范围。 */
+    function selectSpanRange(sel, spans) {
+        const first = spans[0];
+        const last = spans[spans.length - 1];
+        const firstRange = rangeForOffsets(first.el, first.start, first.end);
+        const lastRange = rangeForOffsets(last.el, last.start, last.end);
+        if (!firstRange || !lastRange) return false;
+        const next = document.createRange();
+        next.setStart(firstRange.startContainer, firstRange.startOffset);
+        next.setEnd(lastRange.endContainer, lastRange.endOffset);
+        sel.removeAllRanges();
+        sel.addRange(next);
+        return true;
+    }
+    function pointIsBefore(aNode, aOffset, bNode, bOffset) {
+        try {
+            const probe = document.createRange();
+            probe.setStart(aNode, aOffset);
+            probe.setEnd(bNode, bOffset);
+            return !probe.collapsed;
+        } catch (e) { return false; }
+    }
+    function pointIsWithin(node, offset, startNode, startOffset, endNode, endOffset) {
+        return !pointIsBefore(node, offset, startNode, startOffset) && !pointIsBefore(endNode, endOffset, node, offset);
+    }
+    /** 把选区重建为指定边界并把新的 anchor/focus 记到 selectionLock。 */
+    function applySelectionBoundaries(sel, startNode, startOffset, endNode, endOffset) {
+        try {
+            const next = document.createRange();
+            next.setStart(startNode, startOffset);
+            next.setEnd(endNode, endOffset);
+            if (next.collapsed) return false;
+            sel.removeAllRanges();
+            sel.addRange(next);
+            if (selectionLock) {
+                selectionLock.anchorNode = sel.anchorNode;
+                selectionLock.anchorOffset = sel.anchorOffset;
+                selectionLock.focusNode = sel.focusNode;
+                selectionLock.focusOffset = sel.focusOffset;
+            }
+            return true;
+        } catch (e) { return false; }
     }
     /** 把选词长条放在当前选区上方；放不下时换到选区下方，并限制在可视区域内。 */
     function positionAnnotationToolbar() {
@@ -110,7 +185,7 @@
             .sort((a, b) => a.top - b.top);
         if (!rects.length) return;
         const first = rects[0];
-        const bounds = range.getBoundingClientRect();
+        const bounds = { left: Math.min(...rects.map(r => r.left)), right: Math.max(...rects.map(r => r.right)) };
         const bw = bar.offsetWidth;
         const bh = bar.offsetHeight;
         const vw = window.innerWidth;
@@ -133,43 +208,76 @@
         const sel = window.getSelection && window.getSelection();
         if (!sel || !sel.rangeCount || sel.isCollapsed) { hideAnnotationToolbar(); selectionLock = null; return; }
         const range = sel.getRangeAt(0);
-        if (selectionLock && selectionLock.el && selectionLock.el.isConnected && range.intersectsNode(selectionLock.el)) {
-            const lockedEl = selectionLock.el;
-            const fullyInside = lockedEl.contains(range.startContainer) && lockedEl.contains(range.endContainer);
-            if (!fullyInside) {
-                const clamped = clampSelectionToElement(lockedEl, range);
-                if (clamped) {
-                    sel.removeAllRanges();
-                    sel.addRange(clamped);
-                    return;
-                }
-            }
-        } else if (selectionLock && selectionLock.el && !range.intersectsNode(selectionLock.el)) {
-            selectionLock = null;
+        let root = selectionLock && selectionLock.root;
+        if (root && (!root.isConnected || !range.intersectsNode(root))) { root = null; selectionLock = null; }
+        if (!root) {
+            const startEl = selectionKeyElement(range.startContainer);
+            root = selectionRootFor(startEl);
+            if (!root) { hideAnnotationToolbar(); return; }
+            selectionLock = { root, elements: selectionAllowedElements(root, startEl) };
         }
-        const startEl = selectionKeyElement(range.startContainer);
-        const endEl = selectionKeyElement(range.endContainer);
-        if (!startEl || startEl !== endEl || !startEl.closest('#chapterArticle, #pageFlow')) { hideAnnotationToolbar(); return; }
-        const full = startEl.textContent || '';
-        let start = markOffsetInElement(startEl, range.startContainer, range.startOffset);
-        let end = markOffsetInElement(startEl, range.endContainer, range.endOffset);
-        start = clamp(start, 0, full.length);
-        end = clamp(end, 0, full.length);
-        if (end <= start) { hideAnnotationToolbar(); return; }
-        const raw = full.slice(start, end);
-        const lead = raw.length - raw.trimStart().length;
-        const trail = raw.length - raw.trimEnd().length;
-        start += lead;
-        end -= trail;
-        const excerpt = full.slice(start, end);
-        if (!excerpt || end <= start) { hideAnnotationToolbar(); return; }
-        const key = startEl.dataset.annKey || '';
-        const hash = key.lastIndexOf('#');
-        const bid = hash > 0 ? key.slice(0, hash) : key;
-        const part = hash > 0 ? (Number(key.slice(hash + 1)) || 0) : 0;
-        if (!bid) { hideAnnotationToolbar(); return; }
-        pendingSelection = { bid, part, start, end, excerpt, key };
-        if (!selectionLock || selectionLock.el !== startEl) selectionLock = { el: startEl, key };
+        // 允许跨段 — 每段落成一个 span；原生选区拖出当前页的允许范围时夹回首尾正文段。
+        const allowed = selectionLock.elements || selectionAllowedElements(root, selectionKeyElement(range.startContainer));
+        selectionLock.elements = allowed;
+        const spans = selectionSpansInElements(allowed, range);
+        if (!spans.length) { hideAnnotationToolbar(); return; }
+        const anchorNode = sel.anchorNode;
+        const anchorOffset = sel.anchorOffset;
+        const focusNode = sel.focusNode;
+        const focusOffset = sel.focusOffset;
+        const anchorOk = Boolean(anchorNode && allowed.includes(selectionKeyElement(anchorNode)));
+        const focusOk = Boolean(focusNode && allowed.includes(selectionKeyElement(focusNode)));
+        const limit = selectionLock.limit;
+        let valid = false;
+        if (limit) {
+            valid = pointIsWithin(anchorNode, anchorOffset, limit.startNode, limit.startOffset, limit.endNode, limit.endOffset)
+                && pointIsWithin(focusNode, focusOffset, limit.startNode, limit.startOffset, limit.endNode, limit.endOffset);
+            if (!valid) {
+                if (applySelectionBoundaries(sel, limit.startNode, limit.startOffset, limit.endNode, limit.endOffset)) return;
+                selectionLock.limit = null;
+                hideAnnotationToolbar();
+                return;
+            }
+        } else if (anchorOk && focusOk) {
+            valid = true;
+        }
+        if (!valid) {
+            const prev = selectionLock;
+            const anchorUnchanged = prev.anchorNode === anchorNode && prev.anchorOffset === anchorOffset;
+            const focusUnchanged = prev.focusNode === focusNode && prev.focusOffset === focusOffset;
+            const firstEl = allowed[0];
+            const lastEl = allowed[allowed.length - 1];
+            const setLimit = (startNode, startOffset, endNode, endOffset) => {
+                selectionLock.limit = { startNode, startOffset, endNode, endOffset };
+                return applySelectionBoundaries(sel, startNode, startOffset, endNode, endOffset);
+            };
+            if (anchorOk && anchorUnchanged && prev.focusNode) {
+                // 拖的是另一端：按上一次有效方向决定夹到允许范围的尾还是头；原生偶发把 focus 甩到 H2/章末。
+                if (pointIsBefore(anchorNode, anchorOffset, prev.focusNode, prev.focusOffset)) {
+                    if (setLimit(anchorNode, anchorOffset, lastEl, lastEl.childNodes.length)) return;
+                } else if (setLimit(firstEl, 0, anchorNode, anchorOffset)) return;
+            } else if (focusOk && focusUnchanged && prev.anchorNode) {
+                if (pointIsBefore(prev.anchorNode, prev.anchorOffset, focusNode, focusOffset)) {
+                    if (setLimit(firstEl, 0, focusNode, focusOffset)) return;
+                } else if (setLimit(focusNode, focusOffset, lastEl, lastEl.childNodes.length)) return;
+            }
+            const first = spans[0];
+            const last = spans[spans.length - 1];
+            if (first && last && setLimit(first.el, first.start, last.el, last.end)) return;
+            hideAnnotationToolbar();
+            return;
+        }
+        selectionLock.anchorNode = anchorNode;
+        selectionLock.anchorOffset = anchorOffset;
+        selectionLock.focusNode = focusNode;
+        selectionLock.focusOffset = focusOffset;
+        const first = spans[0];
+        const excerpt = spans.map(s => s.excerpt).join('\n');
+        if (!excerpt) { hideAnnotationToolbar(); return; }
+        pendingSelection = {
+            bid: first.bid, part: first.part, start: first.start, end: first.end, excerpt, key: first.key,
+            spans: spans.map(({ bid, part, start, end, excerpt }) => ({ bid, part, start, end, excerpt })),
+        };
         setNativeSelectionMenuSuppressed(true);
         const primary = $('annotBookmarkBtn');
         if (primary) {
@@ -197,7 +305,8 @@
     }
     function matchingAnnotationForSelection(anchor) {
         if (!anchor) return null;
-        return ((state.book && state.book.annotations) || []).find(a => a && a.bid === anchor.bid && (a.part | 0) === (anchor.part | 0) && a.excerpt === anchor.excerpt && a.start === anchor.start) || null;
+        const signature = annotationSignature(anchor);
+        return ((state.book && state.book.annotations) || []).find(a => a && annotationSignature(a) === signature) || null;
     }
     function annotationHasNote(ann) {
         return Boolean(String((ann && ann.note) || '').trim());
@@ -231,7 +340,8 @@
         const ann = findAnnotation(annId);
         if (!ann) { toast('这条划线已不在了'); return; }
         const hasNote = annotationHasNote(ann);
-        const loc = findBlockByBid(ann.bid);
+        const firstSpan = annotationSpans(ann)[0];
+        const loc = firstSpan ? findBlockByBid(firstSpan.bid) : null;
         annotationEditingId = '';
         annotationDraft = null;
         annotationPreviewId = ann.id;
@@ -307,10 +417,14 @@
             message = note ? '备注已保存' : '已清空备注，保留划线';
         } else if (annotationDraft) {
             savedId = newAnnotationId();
+            const draftSpans = annotationSpans(annotationDraft).map(({ bid, part, start, end, excerpt }) => ({ bid, part, start, end, excerpt }));
+            const first = draftSpans[0];
+            if (!first) return;
             annotations.push({
-                id: savedId, bid: annotationDraft.bid, part: annotationDraft.part,
-                start: annotationDraft.start, end: annotationDraft.end, excerpt: annotationDraft.excerpt,
+                id: savedId, bid: first.bid, part: first.part,
+                start: first.start, end: first.end, excerpt: annotationDraft.excerpt,
                 kind: note ? 'note' : 'underline', note, createdAt: Date.now(),
+                ...(draftSpans.length > 1 ? { spans: draftSpans } : {}),
             });
             message = note ? '备注已添加' : '已划线';
         } else return;
@@ -331,7 +445,10 @@
         const existing = matchingAnnotationForSelection(anchor);
         dismissSelection();
         if (existing) { openAnnotationPreview(existing.id); return; }
-        const ann = { id: newAnnotationId(), bid: anchor.bid, part: anchor.part, start: anchor.start, end: anchor.end, excerpt: anchor.excerpt, kind: 'underline', note: '', createdAt: Date.now() };
+        const spans = annotationSpans(anchor).map(({ bid, part, start, end, excerpt }) => ({ bid, part, start, end, excerpt }));
+        const first = spans[0];
+        if (!first) return;
+        const ann = { id: newAnnotationId(), bid: first.bid, part: first.part, start: first.start, end: first.end, excerpt: anchor.excerpt, kind: 'underline', note: '', createdAt: Date.now(), ...(spans.length > 1 ? { spans } : {}) };
         await commitBookChange({ ...state.book, annotations: [...(state.book.annotations || []), ann] }, { successMessage: '已划线' });
     }
     async function copySelectionText() {
@@ -445,8 +562,8 @@
         if (!loc) { closeEditSheet(); toast('这段正文已不在当前版本中'); return false; }
         const oldBook = state.book;
         const newBook = { ...oldBook, deletedBlockBids: Array.from(new Set([...(Array.isArray(oldBook.deletedBlockBids) ? oldBook.deletedBlockBids : []), bid])) };
-        if (Array.isArray(oldBook.annotations) && oldBook.annotations.some(a => a && a.bid === bid)) {
-            const left = oldBook.annotations.filter(a => !a || a.bid !== bid);
+        if (Array.isArray(oldBook.annotations) && oldBook.annotations.some(a => a && annotationCoversBid(a, bid))) {
+            const left = oldBook.annotations.filter(a => !a || !annotationCoversBid(a, bid));
             if (left.length) newBook.annotations = left; else delete newBook.annotations;
         }
         if (oldBook.blockEdits && Object.prototype.hasOwnProperty.call(oldBook.blockEdits, bid)) {

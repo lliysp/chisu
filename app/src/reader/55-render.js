@@ -47,33 +47,50 @@
         }
         return { ...block, x: edit.x, inline };
     }
-    /** v1.2.8：一章渲染前按 bid 建一次索引，避免每个段落都遍历整本批注数组。 */
+    /** v1.2.8：一章渲染前建一次索引，避免每个段落都遍历整本批注数组；跨段批注按每个片段登记。 */
     function buildAnnotationIndex() {
         const index = new Map();
         const list = state.book && Array.isArray(state.book.annotations) ? state.book.annotations : null;
         if (!list || !list.length) return index;
         for (const ann of list) {
-            if (!ann || typeof ann.bid !== 'string' || !ann.bid) continue;
-            let bucket = index.get(ann.bid);
-            if (!bucket) { bucket = []; index.set(ann.bid, bucket); }
-            bucket.push(ann);
+            const spans = annotationSpans(ann);
+            for (let spanIndex = 0; spanIndex < spans.length; spanIndex++) {
+                const span = spans[spanIndex];
+                if (!span || typeof span.bid !== 'string' || !span.bid) continue;
+                const key = `${span.bid}#${span.part | 0}`;
+                let bucket = index.get(key);
+                if (!bucket) { bucket = []; index.set(key, bucket); }
+                bucket.push({ ann, span, spanIndex, spanCount: spans.length });
+            }
         }
         return index;
     }
     function annotationsForPart(bid, partIndex, text, annotationIndex) {
         if (!bid || !state.book) return [];
-        const list = annotationIndex ? annotationIndex.get(bid) : (Array.isArray(state.book.annotations) ? state.book.annotations : []);
-        if (!list || !list.length) return [];
+        let entries = annotationIndex ? annotationIndex.get(`${bid}#${partIndex | 0}`) : null;
+        if (!annotationIndex) {
+            entries = [];
+            for (const ann of (Array.isArray(state.book.annotations) ? state.book.annotations : [])) {
+                const spans = annotationSpans(ann);
+                for (let spanIndex = 0; spanIndex < spans.length; spanIndex++) {
+                    const span = spans[spanIndex];
+                    if (span && span.bid === bid && (span.part | 0) === (partIndex | 0)) entries.push({ ann, span, spanIndex, spanCount: spans.length });
+                }
+            }
+        }
+        if (!entries || !entries.length) return [];
         const out = [];
-        for (const ann of list) {
-            if (!ann || ann.bid !== bid || (ann.part | 0) !== partIndex) continue;
-            const excerpt = String(ann.excerpt || '');
+        for (const entry of entries) {
+            const { ann, span, spanIndex, spanCount } = entry;
+            if (!ann || !span) continue;
+            const excerpt = String(span.excerpt || '');
             if (!excerpt) continue;
             let start = -1;
-            if (Number.isInteger(ann.start) && text.slice(ann.start, ann.start + excerpt.length) === excerpt) start = ann.start;
+            if (Number.isInteger(span.start) && text.slice(span.start, span.start + excerpt.length) === excerpt) start = span.start;
             else start = text.indexOf(excerpt);
             if (start < 0) continue;
-            out.push({ id: ann.id, start, end: start + excerpt.length, note: ann.kind === 'note' && Boolean(String(ann.note || '').trim()) });
+            const hasNote = ann.kind === 'note' && Boolean(String(ann.note || '').trim());
+            out.push({ id: ann.id, start, end: start + excerpt.length, note: hasNote, noteEnd: hasNote && spanIndex === spanCount - 1 });
         }
         return out;
     }
@@ -125,7 +142,7 @@
                     const span = document.createElement('span');
                     span.className = 'underline-mark' + (mark.note ? ' is-note' : '');
                     span.dataset.annId = mark.id;
-                    if (mark.note && mark.end === b) span.classList.add('has-note-end');
+                    if (mark.note && mark.noteEnd && mark.end === b) span.classList.add('has-note-end');
                     span.appendChild(node);
                     node = span;
                 }
