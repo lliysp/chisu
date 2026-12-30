@@ -556,6 +556,14 @@
         $('annotCancelBtn').addEventListener('click', dismissSelection);
         document.addEventListener('selectionchange', scheduleSelectionRefresh);
         document.addEventListener('scroll', () => { if (!$('annotToolbar').hidden) positionAnnotationToolbar(); }, true);
+        // Android 拖选区手柄越出段落时，原生选区会自动横滚 pageViewport，把后面的页顶走；
+        // 选区活动时把滚动钉回当前页，选区本身仍由 refreshSelectionToolbar 夹回起始段落。
+        $('pageViewport').addEventListener('scroll', () => {
+            if (state.settings.mode !== 'slide' || state.animating || !hasLiveSelection()) return;
+            const vp = $('pageViewport');
+            const left = slidePageLeft(state.page);
+            if (Math.abs(vp.scrollLeft - left) > 0.5) vp.scrollLeft = left;
+        }, { passive: true });
         window.addEventListener('resize', () => { if (!$('annotToolbar').hidden) positionAnnotationToolbar(); });
 
         $('chapterRenameClose').addEventListener('click', closeChapterRenameSheet);

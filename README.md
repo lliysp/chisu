@@ -4,7 +4,7 @@
 
 不登录、不注册，书、进度、书签、划线、设置和规则全部只保存在手机本地。只有你在 App 里主动点「检查更新」时，才会向 GitHub Releases API 请求最新版本号；不会上传书籍或阅读数据。
 
-> 当前版本：**v1.13.3**（versionCode 11303，minSdk 24 / targetSdk 34）。
+> 当前版本：**v1.13.4**（versionCode 11304，minSdk 24 / targetSdk 34）。
 >
 > **签名变更**：v1.4.0 起使用新的签名密钥。旧版 v1.3.5 不能覆盖安装，请先在旧版里导出备份，卸载旧版后再安装 v1.4.0；之后 v1.4.x 起正常升级。
 
@@ -13,8 +13,8 @@
 ## 下载
 
 - [最新 APK（GitHub Releases）](https://github.com/lliysp/chisu/releases/latest)
-- 也可以在本仓库的 Releases 中下载 `ChiSu-v1.13.3.apk`。
-- 安装：传到手机点开安装（允许「安装未知应用」）；或 USB 连接后 `adb install -r ChiSu-v1.13.3.apk`。
+- 也可以在本仓库的 Releases 中下载 `ChiSu-v1.13.4.apk`。
+- 安装：传到手机点开安装（允许「安装未知应用」）；或 USB 连接后 `adb install -r ChiSu-v1.13.4.apk`。
 - 升级会保留书架、进度、设置和规则。卸载/清除数据会清空本地数据，操作前请先备份。
 
 ---
@@ -90,7 +90,7 @@ app/src/main/java/     Android WebView 壳（MainActivity）
 examples/              可重新导入的默认示例书 JSON
 tools/                 build-reader.mjs、make-icons.py、品牌源图
 build-apk.mjs          不依赖 Gradle 的 APK 打包脚本
-VERSION                当前版本（1.13.3）
+VERSION                当前版本（1.13.4）
 ```
 
 - `app/src/main/assets/reader.js` 是生成物：请改 `app/src/reader/*.js`，再运行 `node tools/build-reader.mjs`。
@@ -100,6 +100,7 @@ VERSION                当前版本（1.13.3）
 
 ## 主要版本变化
 
+- **v1.13.4**：补齐 v1.13.3 在真机仍会跑页的修复：左右翻页拖选词手柄越出段落时，WebView 原生选区还会把 pageViewport 自动横滚到章首；现在选区存在期间把横向滚动钉在当前页，逐帧夹取选区的同时不再翻页，工具条保持、系统浮动菜单不回来。同步更新 reader 脚本缓存号。
 - **v1.13.3**：修复拖动选词手柄时选区跨段、工具条消失并退回系统浮动菜单、页面跟着乱跑的问题：选区限制改为在拖动过程中逐帧及时生效，不再等到松手才处理。
 - **v1.13.2**：目录章节标题字号改为跟随阅读设置的正文大小，约为正文的 90%（13–24px 夹取），不再写成固定的 16.5px；这样把正文调小后，目录不会反而比正文更大。
 - **v1.13.1**：全屏目录中把「多选 / 退出多选」按钮和左侧长按提示排到同一行，省掉多余一行高度；窄屏放不下时提示自动省略，按钮不挤压。功能和存储格式不变。
